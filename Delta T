@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>DeltaT — 2027 Planungs-Simulator & Live-Bestelltracker</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#090d16">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap');
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      padding-bottom: calc(88px + env(safe-area-inset-bottom));
+      padding-top: env(safe-area-inset-top);
+    }
+    .font-heading { font-family: 'Space Grotesk', sans-serif; }
+    .card-base { background: #0f172a; border: 1px solid rgba(255, 255, 255, 0.08); }
+    .card-highlight { background: linear-gradient(145deg, #0f172a 0%, #1e293b 100%); border: 1px solid rgba(56, 189, 248, 0.28); }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+    input[type=range] {
+      -webkit-appearance: none;
+      width: 100%;
+      background: transparent;
+    }
+    input[type=range]::-webkit-slider-runnable-track {
+      width: 100%;
+      height: 6px;
+      cursor: pointer;
+      background: #1e293b;
+      border-radius: 999px;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      height: 18px;
+      width: 18px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      -webkit-appearance: none;
+      margin-top: -6px;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25);
+    }
+    input[type=range].emerald-slider::-webkit-slider-thumb {
+      background: #10b981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+    }
+    input[type=range].amber-slider::-webkit-slider-thumb {
+      background: #f59e0b;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-4 py-3">
+    <div class="max-w-4xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center space-x-2.5">
+        <div class="h-9 w-9 bg-gradient-to-tr from-sky-500 to-emerald-500 rounded-xl flex items-center justify-center font-heading font-black text-white text-lg shadow-lg shadow-sky-500/20">
+          Δ
+        </div>
+        <div>
+          <h1 class="font-heading font-extrabold text-sm sm:text-base text-white tracking-tight">Delta<span class="text-sky-400">T</span> &bull; 2027 Plan &amp; Bestelltracker</h1>
+          <p class="text-[11px] text-slate-400">Live-Stand + Preis- &amp; Mengen-Simulator (lokal gespeichert)</p>
+        </div>
+      </div>
+      <div class="flex items-center space-x-1.5">
+        <button onclick="switchTab('orders')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow transition flex items-center">
+          <i data-lucide="plus" class="w-3.5 h-3.5 mr-1"></i>Bestellung
+        </button>
+        <button onclick="resetDefaults()" title="Planungs-Regler zurücksetzen" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition">
+          Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 py-4 space-y-4">
+
+    <!-- ========================================== -->
+    <!-- LIVE IST-VS-PLAN BANNER (IMMER SICHTBAR)   -->
+    <!-- ========================================== -->
+    <div class="card-base rounded-2xl p-3.5 sm:p-4 border-l-4 border-l-emerald-500 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center space-x-2">
+          <span class="inline-flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-400">Aktueller Stand 2027 (Erfasste Bestellungen)</span>
+        </div>
+        <span id="live-pct-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800/60">
+          0,0 % vom Jahresziel
+        </span>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs pt-0.5">
+        <div>
+          <span class="text-[10px] text-slate-400 block">Bestellte Sets (Ist / Ziel)</span>
+          <span class="font-heading font-black text-base sm:text-lg text-white"><span id="live-sets-done">0</span> <span class="text-slate-500 font-semibold text-sm">/ <span id="live-sets-goal">180</span></span></span>
+          <span id="live-sets-split" class="text-[10px] text-slate-400 block">Amz: 0 &bull; Priv: 0 &bull; B2B: 0</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-slate-400 block">Erfasster Umsatz (Netto)</span>
+          <span id="live-rev-done" class="font-heading font-black text-base sm:text-lg text-sky-400">0,00 €</span>
+          <span id="live-rev-goal" class="text-[10px] text-slate-400 block">Ziel: 18.414,75 €</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-slate-400 block">Bisheriger Reingewinn (DB I)</span>
+          <span id="live-db-done" class="font-heading font-black text-base sm:text-lg text-emerald-400">0,00 €</span>
+          <span id="live-orders-count" class="text-[10px] text-slate-400 block">0 Bestellungen eingetragen</span>
+        </div>
+        <div>
+          <span class="text-[10px] text-slate-400 block">Noch offen bis Jahresziel</span>
+          <span id="live-sets-left" class="font-heading font-black text-base sm:text-lg text-amber-400">180 Sets</span>
+          <span id="live-rev-left" class="text-[10px] text-slate-400 block">Fehlen: 18.414,75 €</span>
+        </div>
+      </div>
+
+      <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+        <div id="live-progress-bar" class="bg-gradient-to-r from-sky-500 to-emerald-400 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 1: BESTELLUNGEN 2027 EINTRAGEN         -->
+    <!-- ========================================== -->
+    <div id="tab-orders" class="tab-page space-y-4">
+
+      <!-- Eingabeformular -->
+      <div class="card-highlight rounded-2xl p-4 sm:p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-white flex items-center">
+            <i data-lucide="clipboard-plus" class="w-4 h-4 text-emerald-400 mr-2"></i>Neue Bestellung 2027 eintragen
+          </h2>
+          <span class="text-[10px] text-slate-400">Speichert automatisch im Browser</span>
+        </div>
+
+        <form id="orderForm" onsubmit="addOrder(event)" class="space-y-3 text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">Datum</label>
+              <input type="date" id="ord-date" required class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-semibold focus:outline-none focus:border-sky-500">
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">Vertriebskanal</label>
+              <select id="ord-channel" onchange="onChannelChange()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-semibold focus:outline-none focus:border-sky-500">
+                <option value="Amazon">Amazon (Standard 119,90 €)</option>
+                <option value="Privat">Privat / Kleinanzeigen (90,00 €)</option>
+                <option value="B2B_5p1">B2B / Verein: 5+1 Paket (6 Sets = 474,50 €)</option>
+                <option value="B2B_Einzel">B2B / Verein: Einzelset (94,90 €)</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">Zahlungs- &amp; Lieferstatus</label>
+              <select id="ord-status" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-semibold focus:outline-none focus:border-sky-500">
+                <option value="Bezahlt">Bezahlt / Abgeschlossen</option>
+                <option value="Offen">Offen (Rechnung / Wartend)</option>
+                <option value="Retoure">Retoure / Erstattung</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="sm:col-span-2">
+              <label class="text-[11px] text-slate-400 block mb-1">Kunde / Verein / Bestellnr.</label>
+              <input type="text" id="ord-customer" placeholder="z. B. Feuerwehr Mustermann / Max Meier" required class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">PLZ / Ort (optional)</label>
+              <input type="text" id="ord-city" placeholder="z. B. 35232 Dautphetal" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-end">
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">Menge (Sets gesamt)</label>
+              <input type="number" id="ord-qty" min="1" max="100" step="1" value="1" oninput="updateOrderPreview()" required class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-black focus:outline-none focus:border-sky-500">
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">Gesamtpreis / Umsatz (€)</label>
+              <input type="number" id="ord-total" min="0" step="0.01" value="119.90" oninput="updateOrderPreview()" required class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-emerald-400 font-black focus:outline-none focus:border-sky-500">
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-400 block mb-1">Versandart</label>
+              <select id="ord-ship-type" onchange="updateOrderPreview()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white font-semibold focus:outline-none focus:border-sky-500">
+                <option value="amz_de">Hermes DE (6,73 €/Set)</option>
+                <option value="pickup">Abholung / Lokal (0,00 €)</option>
+                <option value="hermes_1er">Hermes 1er (6,99 €)</option>
+                <option value="hermes_2er">Hermes 2er (5,50 €/Set)</option>
+                <option value="hermes_at">Hermes AT (15,49 €)</option>
+              </select>
+            </div>
+            <div class="bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-1.5 text-right">
+              <span class="text-[10px] text-slate-400 block">Geschätzter DB I</span>
+              <span id="ord-db-preview" class="font-black text-emerald-400 text-sm">+74,12 €</span>
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+            <input type="text" id="ord-note" placeholder="Notiz / Gravurwunsch (optional, z. B. Vereinslogo, Variante A/B)" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+            <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow-lg shadow-emerald-600/20 transition flex items-center justify-center">
+              <i data-lucide="save" class="w-4 h-4 mr-1.5"></i>Bestellung speichern
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Filter & Backup Bar -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap gap-1.5">
+          <button onclick="setOrderFilter('ALL')" id="oflt-ALL" class="oflt-btn px-2.5 py-1 rounded-lg bg-sky-600 text-white font-semibold">Alle</button>
+          <button onclick="setOrderFilter('Amazon')" id="oflt-Amazon" class="oflt-btn px-2.5 py-1 rounded-lg bg-slate-900 text-slate-300 border border-slate-800 font-semibold">Amazon</button>
+          <button onclick="setOrderFilter('Privat')" id="oflt-Privat" class="oflt-btn px-2.5 py-1 rounded-lg bg-slate-900 text-slate-300 border border-slate-800 font-semibold">Privat</button>
+          <button onclick="setOrderFilter('B2B')" id="oflt-B2B" class="oflt-btn px-2.5 py-1 rounded-lg bg-slate-900 text-slate-300 border border-slate-800 font-semibold">B2B / Vereine</button>
+          <button onclick="setOrderFilter('Offen')" id="oflt-Offen" class="oflt-btn px-2.5 py-1 rounded-lg bg-slate-900 text-amber-400 border border-slate-800 font-semibold">Offen</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="exportOrdersCSV()" class="text-sky-400 hover:underline font-semibold">CSV-Export</button>
+          <button onclick="exportBackupJSON()" class="text-emerald-400 hover:underline font-semibold">Backup speichern</button>
+          <label class="text-slate-400 hover:text-white hover:underline font-semibold cursor-pointer">
+            Backup laden
+            <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden">
+          </label>
+        </div>
+      </div>
+
+      <!-- Liste der eingetragenen Bestellungen -->
+      <div id="ordersListContainer" class="space-y-2">
+      </div>
+
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 2: INTERAKTIVER 2027 SIMULATOR         -->
+    <!-- ========================================== -->
+    <div id="tab-sim" class="tab-page hidden space-y-4">
+
+      <!-- Schnellwahl-Presets -->
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <span class="text-[11px] font-semibold text-slate-400 mr-1">Schnellwahl:</span>
+        <button onclick="applyPreset('ist2026')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 font-semibold">Ist 2026 (134 Sets)</button>
+        <button onclick="applyPreset('konservativ')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 font-semibold">Konservativ (160 Sets)</button>
+        <button onclick="applyPreset('basis')" class="px-2.5 py-1 rounded-lg bg-sky-950/70 hover:bg-sky-900/70 border border-sky-700/60 text-sky-300 font-semibold">Basis-Trend 2027 (180 Sets)</button>
+        <button onclick="applyPreset('skalierung')" class="px-2.5 py-1 rounded-lg bg-emerald-950/70 hover:bg-emerald-900/70 border border-emerald-700/60 text-emerald-300 font-semibold">B2B-Offensive (220 Sets)</button>
+      </div>
+
+      <!-- Live Ergebnis-Hero -->
+      <div class="card-highlight rounded-2xl p-4 sm:p-5 space-y-3">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400 block">Plan-Netto-Umsatz</span>
+            <span id="kpi-net-rev" class="font-heading font-black text-xl sm:text-2xl text-white">18.414,75 €</span>
+            <span id="kpi-gross-sub" class="text-[10px] text-slate-400 block">Brutto: 19.308,50 €</span>
+          </div>
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">Plan-Reingewinn (DB I)</span>
+            <span id="kpi-db1" class="font-heading font-black text-xl sm:text-2xl text-emerald-400">11.936,28 €</span>
+            <span id="kpi-yoy-diff" class="text-[10px] text-emerald-400/90 font-semibold block">+5.292,71 € vs. 2026</span>
+          </div>
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-purple-400 block">Ziel-Absatz 2027</span>
+            <span id="kpi-total-sets" class="font-heading font-black text-xl sm:text-2xl text-white">180 Sets</span>
+            <span id="kpi-margin" class="text-[10px] text-purple-300 font-semibold block">Marge: 64,8 %</span>
+          </div>
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400 block">Stundenlohn-Äquiv.</span>
+            <span id="kpi-hourly" class="font-heading font-black text-xl sm:text-2xl text-amber-400">159,15 €/h</span>
+            <span id="kpi-hours" class="text-[10px] text-slate-400 block">75,0 Std. Montage (25m/Set)</span>
+          </div>
+        </div>
+
+        <!-- Kleinunternehmer-Statusbar (§ 19 UStG: 25.000 € Vorjahresgrenze) -->
+        <div class="pt-2 border-t border-slate-800/80 space-y-1">
+          <div class="flex justify-between items-center text-[11px]">
+            <span class="text-slate-300 font-medium">Kleinunternehmer-Grenze (§ 19 UStG &bull; 25.000 € Jahresumsatz für Folgejahr):</span>
+            <span id="ku-status-badge" class="font-bold text-emerald-400">73,7 % ausgelastet (6.585 € Puffer)</span>
+          </div>
+          <div class="w-full bg-slate-800 rounded-full h-1.5">
+            <div id="ku-progress-bar" class="bg-emerald-500 h-1.5 rounded-full transition-all duration-200" style="width: 73.7%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3 Kanal-Regler-Karten -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        
+        <!-- KANAL 1: AMAZON -->
+        <div class="card-base rounded-xl p-4 space-y-3 border-t-4 border-t-amber-500">
+          <div class="flex justify-between items-center">
+            <span class="font-bold text-sm text-white flex items-center">
+              <i data-lucide="package" class="w-4 h-4 text-amber-400 mr-1.5"></i>1. Amazon DE/AT
+            </span>
+            <span id="amz-unit-db-badge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-800/50">
+              67,72 €/Set real
+            </span>
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-400">Ziel-Menge (Sets/Jahr)</span>
+              <span class="font-black text-white"><span id="val-amz-sets">115</span> Sets</span>
+            </div>
+            <input type="range" id="inp-amz-sets" class="amber-slider" min="0" max="250" step="1" value="115" oninput="recalc()">
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-400">Verkaufspreis (€)</span>
+              <div class="flex items-center space-x-1">
+                <input type="number" id="num-amz-price" step="0.05" min="50" max="160" value="119.90" oninput="syncNumberToRange('amz')" class="w-20 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-right font-bold text-amber-400 text-xs">
+                <span class="text-slate-400">€</span>
+              </div>
+            </div>
+            <input type="range" id="inp-amz-price" class="amber-slider" min="69.90" max="149.90" step="1.00" value="119.90" oninput="syncRangeToNumber('amz')">
+          </div>
+          <div class="pt-2 border-t border-slate-800/80 text-[11px] space-y-1 text-slate-300">
+            <div class="flex justify-between">
+              <span>Netto-Umsatz (nach 6,5 % Ret.):</span>
+              <strong id="out-amz-net" class="text-white">12.892,25 €</strong>
+            </div>
+            <div class="flex justify-between">
+              <span>Gebühr + Porto + HK:</span>
+              <span id="out-amz-cost" class="text-slate-400">-5.104,97 €</span>
+            </div>
+            <div class="flex justify-between font-bold text-emerald-400 pt-0.5">
+              <span>Reingewinn Amazon:</span>
+              <span id="out-amz-db">+7.787,28 €</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- KANAL 2: PRIVAT / DIREKT -->
+        <div class="card-base rounded-xl p-4 space-y-3 border-t-4 border-t-sky-500">
+          <div class="flex justify-between items-center">
+            <span class="font-bold text-sm text-white flex items-center">
+              <i data-lucide="user-check" class="w-4 h-4 text-sky-400 mr-1.5"></i>2. Privat / Kleinanzeigen
+            </span>
+            <span id="priv-unit-db-badge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-950 text-sky-300 border border-sky-800/50">
+              70,60 €/Set
+            </span>
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-400">Ziel-Menge (Sets/Jahr)</span>
+              <span class="font-black text-white"><span id="val-priv-sets">35</span> Sets</span>
+            </div>
+            <input type="range" id="inp-priv-sets" min="0" max="150" step="1" value="35" oninput="recalc()">
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-400">Verkaufspreis (€)</span>
+              <div class="flex items-center space-x-1">
+                <input type="number" id="num-priv-price" step="0.50" min="45" max="140" value="90.00" oninput="syncNumberToRange('priv')" class="w-20 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-right font-bold text-sky-400 text-xs">
+                <span class="text-slate-400">€</span>
+              </div>
+            </div>
+            <input type="range" id="inp-priv-price" min="60.00" max="129.90" step="1.00" value="90.00" oninput="syncRangeToNumber('priv')">
+          </div>
+          <div class="pt-2 border-t border-slate-800/80 text-[11px] space-y-1 text-slate-300">
+            <div class="flex justify-between">
+              <span>Netto-Umsatz (0 % Retouren):</span>
+              <strong id="out-priv-net" class="text-white">3.150,00 €</strong>
+            </div>
+            <div class="flex justify-between">
+              <span>HK + anteil. Porto:</span>
+              <span id="out-priv-cost" class="text-slate-400">-679,00 €</span>
+            </div>
+            <div class="flex justify-between font-bold text-emerald-400 pt-0.5">
+              <span>Reingewinn Privat:</span>
+              <span id="out-priv-db">+2.471,00 €</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- KANAL 3: B2B / VEREINE -->
+        <div class="card-base rounded-xl p-4 space-y-3 border-t-4 border-t-emerald-500">
+          <div class="flex justify-between items-center">
+            <span class="font-bold text-sm text-white flex items-center">
+              <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 mr-1.5"></i>3. B2B &amp; Vereine
+            </span>
+            <span id="b2b-unit-db-badge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800/50">
+              55,93 €/Set
+            </span>
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-400">5+1 Pakete (je 6 Sets)</span>
+              <span class="font-black text-emerald-400"><span id="val-b2b-bundles">5</span> Pakete (= <span id="val-b2b-bundle-sets">30</span> Sets)</span>
+            </div>
+            <input type="range" id="inp-b2b-bundles" class="emerald-slider" min="0" max="25" step="1" value="5" oninput="recalc()">
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-400">Einzelsets B2B (ohne 5+1)</span>
+              <span class="font-black text-white"><span id="val-b2b-singles">0</span> Sets</span>
+            </div>
+            <input type="range" id="inp-b2b-singles" class="emerald-slider" min="0" max="100" step="1" value="0" oninput="recalc()">
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="text-slate-400">B2B-Setpreis (inkl. Versand/Gravur)</span>
+              <div class="flex items-center space-x-1">
+                <input type="number" id="num-b2b-price" step="0.10" min="60" max="130" value="94.90" oninput="syncNumberToRange('b2b')" class="w-20 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-right font-bold text-emerald-400 text-xs">
+                <span class="text-slate-400">€</span>
+              </div>
+            </div>
+          </div>
+          <div class="pt-2 border-t border-slate-800/80 text-[11px] space-y-1 text-slate-300">
+            <div class="flex justify-between">
+              <span>Umsatz (<span id="out-b2b-paid">25</span> bez. + <span id="out-b2b-free">5</span> gratis):</span>
+              <strong id="out-b2b-net" class="text-white">2.372,50 €</strong>
+            </div>
+            <div class="flex justify-between">
+              <span>HK alle Sets + Gratisversand DE:</span>
+              <span id="out-b2b-cost" class="text-slate-400">-694,50 €</span>
+            </div>
+            <div class="flex justify-between font-bold text-emerald-400 pt-0.5">
+              <span>Reingewinn B2B:</span>
+              <span id="out-b2b-db">+1.678,00 €</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Feintuning -->
+      <div class="card-base rounded-xl p-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs items-center">
+          <div>
+            <label class="text-[11px] text-slate-400 block mb-1">Materialkosten (HK) pro Set (€)</label>
+            <input type="number" id="inp-hk" step="0.05" min="10" max="35" value="17.65" oninput="recalc(); updateOrderPreview();" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-bold">
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 block mb-1">Amazon-Retourenquote (%)</label>
+            <input type="number" id="inp-refund" step="0.5" min="0" max="20" value="6.5" oninput="recalc()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-bold">
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400 block mb-1">Privat-Versandanteil (% versendet)</label>
+            <input type="number" id="inp-priv-ship-share" step="5" min="0" max="100" value="25" oninput="recalc()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-bold">
+          </div>
+        </div>
+      </div>
+
+      <!-- Dynamischer Monats-Chart 2027 -->
+      <div class="card-base rounded-xl p-4 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-bold text-white">Monatsverlauf 2027: Ist-Bestellungen vs. Plan-Sets</span>
+          <span class="text-sky-400 font-semibold text-[11px]">Live aktualisiert</span>
+        </div>
+        <div class="h-56">
+          <canvas id="simChart2027"></canvas>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 3: MONATSPLAN & MATERIALBEDARF 2027    -->
+    <!-- ========================================== -->
+    <div id="tab-monthly" class="tab-page hidden space-y-4">
+      
+      <div class="card-highlight rounded-xl p-4 space-y-2">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-sky-400">Produktions- &amp; Einkaufsbedarf (Basis: Plan-Sets)</h3>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1 text-xs">
+          <div class="bg-slate-900/90 p-2.5 rounded-lg border border-slate-800">
+            <span class="text-[10px] text-slate-400 block">Zu fertigende Sets</span>
+            <span id="prod-sets" class="font-black text-white text-base">180 Sets</span>
+            <span id="prod-modules" class="text-[10px] text-slate-400 block">= 360 Einzelmodule</span>
+          </div>
+          <div class="bg-slate-900/90 p-2.5 rounded-lg border border-slate-800">
+            <span class="text-[10px] text-slate-400 block">Material-Budget (HK)</span>
+            <span id="prod-hk" class="font-black text-sky-400 text-base">3.177,00 €</span>
+            <span id="prod-modules" class="text-[10px] text-slate-400 block">Holz, PETG, M10</span>
+          </div>
+          <div class="bg-slate-900/90 p-2.5 rounded-lg border border-slate-800">
+            <span class="text-[10px] text-slate-400 block">M10 Sterngriffe &amp; Muffen</span>
+            <span id="prod-m10" class="font-black text-amber-400 text-base">720 Stück</span>
+            <span class="text-[10px] text-slate-400 block">4 Stück pro Set</span>
+          </div>
+          <div class="bg-slate-900/90 p-2.5 rounded-lg border border-slate-800">
+            <span class="text-[10px] text-slate-400 block">Werkstatt-Zeitbedarf</span>
+            <span id="prod-hours" class="font-black text-emerald-400 text-base">75,0 Std.</span>
+            <span id="prod-hours-month" class="text-[10px] text-slate-400 block">Ø 6,3 Std. / Monat</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-base rounded-xl p-4 space-y-3">
+        <div class="flex justify-between items-center">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Monatsübersicht 2027 (Ist vs. Plan)</h3>
+          <button onclick="exportPlanCSV()" class="text-xs text-sky-400 hover:underline font-semibold">Planung als CSV laden</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400 text-[10px] uppercase">
+                <th class="py-2">Monat</th>
+                <th class="py-2 text-right text-emerald-400">Ist-Sets</th>
+                <th class="py-2 text-right">Plan-Sets</th>
+                <th class="py-2 text-right">Offen</th>
+                <th class="py-2 text-right">Plan-Umsatz</th>
+                <th class="py-2 text-right text-emerald-400">Plan-DB I</th>
+              </tr>
+            </thead>
+            <tbody id="monthlyPlanBody" class="divide-y divide-slate-800/60">
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TAB 4: VERGLEICH 2025 -> 2026 -> 2027      -->
+    <!-- ========================================== -->
+    <div id="tab-history" class="tab-page hidden space-y-4">
+      <div class="card-base rounded-xl p-4 space-y-3">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Mehrjahres-Entwicklung: 2025 &rarr; 2026 &rarr; 2027</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400 text-[10px] uppercase">
+                <th class="py-2">Kennzahl</th>
+                <th class="py-2 text-right">Ist 2025</th>
+                <th class="py-2 text-right">Ist 2026 *(24.12.)*</th>
+                <th class="py-2 text-right text-emerald-400">Ist 2027 *(Live)*</th>
+                <th class="py-2 text-right text-sky-400">Plan 2027</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/60">
+              <tr>
+                <td class="py-2 text-slate-300">Ausgelieferte Sets</td>
+                <td class="py-2 text-right text-slate-300">98 Sets</td>
+                <td class="py-2 text-right text-white font-semibold">134 Sets</td>
+                <td id="cmp-ist-sets-27" class="py-2 text-right text-emerald-400 font-bold">0 Sets</td>
+                <td id="cmp-sets-27" class="py-2 text-right text-sky-400 font-black">180 Sets</td>
+              </tr>
+              <tr>
+                <td class="py-2 text-slate-300">Amazon Sets</td>
+                <td class="py-2 text-right text-slate-300">94 Sets</td>
+                <td class="py-2 text-right text-white">97 Sets</td>
+                <td id="cmp-ist-amz-27" class="py-2 text-right text-emerald-400">0 Sets</td>
+                <td id="cmp-amz-27" class="py-2 text-right text-amber-400 font-semibold">115 Sets</td>
+              </tr>
+              <tr>
+                <td class="py-2 text-slate-300">Direkt / Privat / B2B Sets</td>
+                <td class="py-2 text-right text-slate-300">4 Sets</td>
+                <td class="py-2 text-right text-white">37 Sets</td>
+                <td id="cmp-ist-dir-27" class="py-2 text-right text-emerald-400">0 Sets</td>
+                <td id="cmp-dir-27" class="py-2 text-right text-emerald-400 font-semibold">65 Sets</td>
+              </tr>
+              <tr class="bg-slate-900/50 font-bold">
+                <td class="py-2 text-white">Bereinigter Netto-Umsatz</td>
+                <td class="py-2 text-right text-slate-300">7.378,83 €</td>
+                <td class="py-2 text-right text-white">11.129,26 €</td>
+                <td id="cmp-ist-rev-27" class="py-2 text-right text-emerald-400">0,00 €</td>
+                <td id="cmp-rev-27" class="py-2 text-right text-sky-400 font-black">18.414,75 €</td>
+              </tr>
+              <tr class="bg-emerald-950/20 font-black">
+                <td class="py-2.5 text-white">Reingewinn (Deckungsbeitrag I)</td>
+                <td class="py-2.5 text-right text-slate-300">3.811,40 €</td>
+                <td class="py-2.5 text-right text-emerald-400">6.643,57 €</td>
+                <td id="cmp-ist-db-27" class="py-2.5 text-right text-emerald-400">0,00 €</td>
+                <td id="cmp-db-27" class="py-2.5 text-right text-emerald-400">11.936,28 €</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ========================================== -->
+    <!-- TAB 5: DURCHSUCHBARES ARCHIV 2026          -->
+    <!-- ========================================== -->
+    <div id="tab-archive2026" class="tab-page hidden space-y-3">
+      <div class="card-highlight rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400">Abgeschlossenes Vergleichsjahr</span>
+          <h2 class="text-sm sm:text-base font-bold text-white">Archiv 2026: 95 Vorgänge &bull; 134 Sets</h2>
+          <p class="text-[11px] text-slate-400">Netto-Umsatz: 11.129,26 € &bull; Reingewinn (DB I): 6.643,57 € (Stand: 24.12.2026)</p>
+        </div>
+        <button onclick="exportArchive2026CSV()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition self-start sm:self-auto">
+          CSV 2026 laden
+        </button>
+      </div>
+
+      <div class="space-y-2">
+        <div class="relative">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+          <input type="text" id="archSearchInput" onkeyup="filterArchive2026()" placeholder="Kunde, Amazon-Bestellnr., Ort, PLZ oder Bundesland suchen..." class="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500">
+        </div>
+        <div class="flex flex-wrap gap-1.5 text-xs">
+          <button onclick="setArchFilter('ALL')" id="aflt-ALL" class="aflt-btn px-2.5 py-1 rounded-lg bg-sky-600 text-white font-semibold">Alle (95)</button>
+          <button onclick="setArchFilter('Dezember')" id="aflt-Dezember" class="aflt-btn px-2.5 py-1 rounded-lg bg-slate-900 text-sky-400 border border-slate-800 font-semibold">Dezember (8)</button>
+          <button onclick="setArchFilter('Amazon')" id="aflt-Amazon" class="aflt-btn px-2.5 py-1 rounded-lg bg-slate-900 text-slate-300 border border-slate-800 font-semibold">Amazon</button>
+          <button onclick="setArchFilter('Direkt')" id="aflt-Direkt" class="aflt-btn px-2.5 py-1 rounded-lg bg-slate-900 text-emerald-400 border border-slate-800 font-semibold">Direkt/Vereine</button>
+          <button onclick="setArchFilter('Personalisiert')" id="aflt-Personalisiert" class="aflt-btn px-2.5 py-1 rounded-lg bg-slate-900 text-purple-400 border border-slate-800 font-semibold">Personalisiert</button>
+          <button onclick="setArchFilter('Erstattung')" id="aflt-Erstattung" class="aflt-btn px-2.5 py-1 rounded-lg bg-slate-900 text-rose-400 border border-slate-800 font-semibold">Erstattungen</button>
+        </div>
+      </div>
+
+      <div class="flex justify-between items-center text-[11px] text-slate-400 px-0.5">
+        <span id="archCountBadge">Zeige 95 Vorgänge (134 Sets)</span>
+        <span id="archSumBadge" class="font-semibold text-emerald-400">Netto: 11.129,26 € | DB I: +6.643,57 €</span>
+      </div>
+
+      <div id="archListContainer" class="space-y-2">
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Bottom Navigation -->
+  <nav class="fixed bottom-0 left-0 right-0 z-50 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 safe-bottom">
+    <div class="grid grid-cols-5 h-14 max-w-4xl mx-auto">
+      <button onclick="switchTab('orders')" id="nav-orders" class="nav-btn flex flex-col items-center justify-center text-sky-400 font-semibold text-[10px] sm:text-[11px]">
+        <i data-lucide="clipboard-list" class="w-4 h-4 mb-0.5"></i>
+        <span>2027 Neu</span>
+      </button>
+      <button onclick="switchTab('archive2026')" id="nav-archive2026" class="nav-btn flex flex-col items-center justify-center text-slate-400 font-semibold text-[10px] sm:text-[11px]">
+        <i data-lucide="archive" class="w-4 h-4 mb-0.5"></i>
+        <span>Archiv 2026</span>
+      </button>
+      <button onclick="switchTab('sim')" id="nav-sim" class="nav-btn flex flex-col items-center justify-center text-slate-400 font-semibold text-[10px] sm:text-[11px]">
+        <i data-lucide="sliders" class="w-4 h-4 mb-0.5"></i>
+        <span>Simulator</span>
+      </button>
+      <button onclick="switchTab('monthly')" id="nav-monthly" class="nav-btn flex flex-col items-center justify-center text-slate-400 font-semibold text-[10px] sm:text-[11px]">
+        <i data-lucide="calendar-check" class="w-4 h-4 mb-0.5"></i>
+        <span>Monate</span>
+      </button>
+      <button onclick="switchTab('history')" id="nav-history" class="nav-btn flex flex-col items-center justify-center text-slate-400 font-semibold text-[10px] sm:text-[11px]">
+        <i data-lucide="bar-chart-2" class="w-4 h-4 mb-0.5"></i>
+        <span>25–27</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    const SEASONAL_WEIGHTS = [0.061493, 0.050215, 0.070354, 0.174544, 0.053974, 0.068475, 0.050215, 0.073308, 0.040279, 0.119227, 0.09667, 0.141246];
+    const MONTHS_FULL = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+    const MONTHS_SHORT = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+    const STORAGE_KEY_ORDERS = "deltat_orders_2027_v1";
+
+    let orders2027 = [];
+
+    const ORDERS_2026_ARCHIVE = [{"Auftrag_Nr":"Nr. 1","Amazon_Bestell_Nr":"303-4187019-9650716","Datum":"2026-01-01","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"73614","Ort":"Schorndorf","Kunde":"Dominik Schwarz","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-01","Monat_Name":"January"},{"Auftrag_Nr":"Nr. 2","Amazon_Bestell_Nr":"028-6800419-6309908","Datum":"2026-01-05","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"78713","Ort":"Schramberg","Kunde":"Matthias Wolber","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-01","Monat_Name":"January"},{"Auftrag_Nr":"Nr. 3-7","Amazon_Bestell_Nr":"028-4804773-3605967","Datum":"2026-01-11","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"73728","Ort":"Esslingen Am Neckar","Kunde":"Max Bahmann","Menge":5,"Modell":"Basic","VK_Brutto":399.75,"Erstattung":0.0,"HK_Gesamt":85.5,"Versand_Hermes":27.98,"Amazon_Gebuehr":71.36,"DB_I":214.91,"Monat":"2026-01","Monat_Name":"January"},{"Auftrag_Nr":"Nr. 8-9","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-01-11","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35083","Ort":"Wetter-Warzenbach","Kunde":"Alex Weber (Köln Wappen)","Menge":2,"Modell":"Personalisiert","VK_Brutto":150.0,"Erstattung":0.0,"HK_Gesamt":34.2,"Versand_Hermes":0.0,"Amazon_Gebuehr":0.0,"DB_I":115.8,"Monat":"2026-01","Monat_Name":"January"},{"Auftrag_Nr":"Nr. 10","Amazon_Bestell_Nr":"305-9149724-7653940","Datum":"2026-01-14","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Nordrhein-Westfalen","PLZ":"33129","Ort":"Delbrück","Kunde":"Kristina Brökelmann","Menge":1,"Modell":"Basic","VK_Brutto":0.0,"Erstattung":79.95,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":0.0,"DB_I":-24.09,"Monat":"2026-01","Monat_Name":"January"},{"Auftrag_Nr":"Nr. 11","Amazon_Bestell_Nr":"028-0446459-1169157","Datum":"2026-01-16","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35112","Ort":"Fronhausen","Kunde":"Julia Weber","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-01","Monat_Name":"January"},{"Auftrag_Nr":"Nr. 12-13","Amazon_Bestell_Nr":"304-2927377-6123557","Datum":"2026-01-24","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"88212","Ort":"Ravensburg","Kunde":"Josef Hlawatsch (Klause)","Menge":2,"Modell":"Basic","VK_Brutto":159.9,"Erstattung":0.0,"HK_Gesamt":34.2,"Versand_Hermes":10.99,"Amazon_Gebuehr":28.54,"DB_I":86.17,"Monat":"2026-01","Monat_Name":"January"},{"Auftrag_Nr":"Nr. 14","Amazon_Bestell_Nr":"305-9318783-1425162","Datum":"2026-01-29","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"77855","Ort":"Achern","Kunde":"Rainer Huber","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-01","Monat_Name":"January"},{"Auftrag_Nr":"Nr. 15","Amazon_Bestell_Nr":"302-3309419-0848310","Datum":"2026-01-30","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Rheinland-Pfalz","PLZ":"54673","Ort":"Heilbach","Kunde":"Rita Dott","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-01","Monat_Name":"January"},{"Auftrag_Nr":"Nr. 16","Amazon_Bestell_Nr":"302-1955272-2266739","Datum":"2026-02-01","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Niedersachsen","PLZ":"49124","Ort":"Georgsmarienhütte","Kunde":"Tim Schlattmann","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-02","Monat_Name":"February"},{"Auftrag_Nr":"Nr. 17","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-02-03","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"78250","Ort":"Tengen","Kunde":"Michael Frank","Menge":1,"Modell":"Personalisiert","VK_Brutto":99.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":0.0,"DB_I":75.86,"Monat":"2026-02","Monat_Name":"February"},{"Auftrag_Nr":"Nr. 18","Amazon_Bestell_Nr":"302-2504619-8646709","Datum":"2026-02-03","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Rheinland-Pfalz","PLZ":"53507","Ort":"Dernau","Kunde":"David Neiß","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-02","Monat_Name":"February"},{"Auftrag_Nr":"Nr. 19","Amazon_Bestell_Nr":"306-1221291-3477167","Datum":"2026-02-07","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"72189","Ort":"Vöhringen","Kunde":"Corinna Kopf-Lebold","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-02","Monat_Name":"February"},{"Auftrag_Nr":"Nr. 20","Amazon_Bestell_Nr":"028-3365486-0322761","Datum":"2026-02-08","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Sachsen-Anhalt","PLZ":"6493","Ort":"Ballenstedt","Kunde":"Felix Wiesner","Menge":1,"Modell":"Basic","VK_Brutto":6.61,"Erstattung":73.34,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":1.18,"DB_I":-18.66,"Monat":"2026-02","Monat_Name":"February"},{"Auftrag_Nr":"Nr. 21","Amazon_Bestell_Nr":"028-0146193-6709945","Datum":"2026-02-10","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"85302","Ort":"Gerolsbach","Kunde":"Franziska und Tobias Bolzen","Menge":1,"Modell":"Basic","VK_Brutto":4.0,"Erstattung":75.95,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":0.71,"DB_I":-20.8,"Monat":"2026-02","Monat_Name":"February"},{"Auftrag_Nr":"Nr. 22","Amazon_Bestell_Nr":"302-8980915-8069910","Datum":"2026-02-17","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"82281","Ort":"Egenhofen","Kunde":"Ingrid Karner","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-02","Monat_Name":"February"},{"Auftrag_Nr":"Nr. 23-25","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-02-17","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35232","Ort":"Dautphetal-Allendorf","Kunde":"Nico Wege","Menge":3,"Modell":"Basic","VK_Brutto":225.0,"Erstattung":0.0,"HK_Gesamt":51.3,"Versand_Hermes":0.0,"Amazon_Gebuehr":0.0,"DB_I":173.7,"Monat":"2026-02","Monat_Name":"February"},{"Auftrag_Nr":"Nr. 26","Amazon_Bestell_Nr":"303-0590534-2877126","Datum":"2026-02-21","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"74405","Ort":"Gaildorf","Kunde":"Karosserie Schneider","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-02","Monat_Name":"February"},{"Auftrag_Nr":"Nr. 27","Amazon_Bestell_Nr":"303-0490925-7253115","Datum":"2026-02-26","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"76287","Ort":"Rheinstetten","Kunde":"Juergen Burkart","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-02","Monat_Name":"February"},{"Auftrag_Nr":"Nr. 28-29","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-03-01","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35083","Ort":"Wetter-Warzenbach","Kunde":"Alex Weber (Wilder Süden)","Menge":2,"Modell":"Personalisiert","VK_Brutto":150.0,"Erstattung":0.0,"HK_Gesamt":34.2,"Versand_Hermes":0.0,"Amazon_Gebuehr":0.0,"DB_I":115.8,"Monat":"2026-03","Monat_Name":"March"},{"Auftrag_Nr":"Nr. 30-34","Amazon_Bestell_Nr":"303-1012825-7154745","Datum":"2026-03-03","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"97762","Ort":"Hammelburg","Kunde":"Bastian Reuter","Menge":5,"Modell":"Basic","VK_Brutto":399.75,"Erstattung":0.0,"HK_Gesamt":85.5,"Versand_Hermes":27.98,"Amazon_Gebuehr":71.36,"DB_I":214.91,"Monat":"2026-03","Monat_Name":"March"},{"Auftrag_Nr":"Nr. 35-36","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-03-06","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35094","Ort":"Lahntal-Kernbach","Kunde":"Helena Moog","Menge":2,"Modell":"Basic","VK_Brutto":160.0,"Erstattung":0.0,"HK_Gesamt":34.2,"Versand_Hermes":0.0,"Amazon_Gebuehr":0.0,"DB_I":125.8,"Monat":"2026-03","Monat_Name":"March"},{"Auftrag_Nr":"Nr. 37-38","Amazon_Bestell_Nr":"305-1116383-1949911","Datum":"2026-03-10","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Nordrhein-Westfalen","PLZ":"57334","Ort":"Bad Laasphe","Kunde":"Thekenmannschaft TSC Banfe","Menge":2,"Modell":"Basic","VK_Brutto":144.3,"Erstattung":0.0,"HK_Gesamt":34.2,"Versand_Hermes":10.99,"Amazon_Gebuehr":25.76,"DB_I":73.35,"Monat":"2026-03","Monat_Name":"March"},{"Auftrag_Nr":"Nr. 39-40","Amazon_Bestell_Nr":"306-2755145-5013101","Datum":"2026-03-14","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"72348","Ort":"Rosenfeld","Kunde":"Marianne & Gerd Janiszewski","Menge":2,"Modell":"Basic","VK_Brutto":0.0,"Erstattung":147.9,"HK_Gesamt":34.2,"Versand_Hermes":10.99,"Amazon_Gebuehr":0.0,"DB_I":-45.19,"Monat":"2026-03","Monat_Name":"March"},{"Auftrag_Nr":"Nr. 41","Amazon_Bestell_Nr":"304-1437683-3849157","Datum":"2026-03-21","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Hessen","PLZ":"61191","Ort":"Rosbach","Kunde":"Benjamin Brack","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-03","Monat_Name":"March"},{"Auftrag_Nr":"Nr. 42","Amazon_Bestell_Nr":"305-9938269-1505158","Datum":"2026-03-24","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Hessen","PLZ":"64747","Ort":"Breuberg","Kunde":"Bodo Schwarz","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-03","Monat_Name":"March"},{"Auftrag_Nr":"Nr. 43","Amazon_Bestell_Nr":"302-5531276-4054724","Datum":"2026-03-27","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Nordrhein-Westfalen","PLZ":"48720","Ort":"Rosendahl","Kunde":"Karin Werschmoeller","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-03","Monat_Name":"March"},{"Auftrag_Nr":"Nr. 44","Amazon_Bestell_Nr":"028-3997673-7070723","Datum":"2026-04-11","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"97633","Ort":"Saal","Kunde":"Ulrich Krieg","Menge":1,"Modell":"Personalisiert","VK_Brutto":99.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.84,"DB_I":58.02,"Monat":"2026-04","Monat_Name":"April"},{"Auftrag_Nr":"Nr. 45","Amazon_Bestell_Nr":"303-5837117-6168357","Datum":"2026-04-13","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Sachsen","PLZ":"9623","Ort":"Frauenstein","Kunde":"Thomas Schmieder (Bäckerei)","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-04","Monat_Name":"April"},{"Auftrag_Nr":"Nr. 46","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-04-13","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"78333","Ort":"Stockach","Kunde":"Dominik Kempter","Menge":1,"Modell":"Personalisiert","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":0.0,"DB_I":55.86,"Monat":"2026-04","Monat_Name":"April"},{"Auftrag_Nr":"Nr. 47","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-04-14","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35232","Ort":"Dautphetal","Kunde":"Pfeiffers Hofladen","Menge":1,"Modell":"Basic","VK_Brutto":0.0,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":0.0,"Amazon_Gebuehr":0.0,"DB_I":-17.1,"Monat":"2026-04","Monat_Name":"April"},{"Auftrag_Nr":"Nr. 48","Amazon_Bestell_Nr":"303-6787879-9295540","Datum":"2026-04-14","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"72805","Ort":"Lichtenstein","Kunde":"Kristina Schmitt","Menge":1,"Modell":"Personalisiert","VK_Brutto":99.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.84,"DB_I":58.02,"Monat":"2026-04","Monat_Name":"April"},{"Auftrag_Nr":"Nr. 49","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-04-15","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35083","Ort":"Wetter","Kunde":"Kalle Schneider","Menge":1,"Modell":"Basic","VK_Brutto":75.0,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":0.0,"Amazon_Gebuehr":0.0,"DB_I":57.9,"Monat":"2026-04","Monat_Name":"April"},{"Auftrag_Nr":"Nr. 50-55","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-04-16","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"74374","Ort":"Zaberfeld","Kunde":"Dan Kühne","Menge":6,"Modell":"Basic","VK_Brutto":419.7,"Erstattung":0.0,"HK_Gesamt":102.6,"Versand_Hermes":32.97,"Amazon_Gebuehr":0.0,"DB_I":284.13,"Monat":"2026-04","Monat_Name":"April"},{"Auftrag_Nr":"Nr. 56-60","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-04-18","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35236","Ort":"Breidenbach","Kunde":"Getränkeservice Reti","Menge":5,"Modell":"Basic","VK_Brutto":399.75,"Erstattung":0.0,"HK_Gesamt":85.5,"Versand_Hermes":0.0,"Amazon_Gebuehr":0.0,"DB_I":314.25,"Monat":"2026-04","Monat_Name":"April"},{"Auftrag_Nr":"Nr. 61","Amazon_Bestell_Nr":"304-4666815-1073945","Datum":"2026-04-19","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Rheinland-Pfalz","PLZ":"56412","Ort":"Ruppach-Goldhausen","Kunde":"Heike Wörsdörfer","Menge":1,"Modell":"Basic","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.98,"Monat":"2026-04","Monat_Name":"April"},{"Auftrag_Nr":"Nr. 62","Amazon_Bestell_Nr":"028-0126677-5568372","Datum":"2026-04-24","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"79599","Ort":"Wittlingen","Kunde":"Britta Ernst","Menge":1,"Modell":"Basic","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.98,"Monat":"2026-04","Monat_Name":"April"},{"Auftrag_Nr":"Nr. 63-64","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-04-27","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35232","Ort":"Dautphetal-Allendorf","Kunde":"Denis Reves (SSV Allendorf)","Menge":2,"Modell":"Personalisiert","VK_Brutto":160.0,"Erstattung":0.0,"HK_Gesamt":34.2,"Versand_Hermes":0.0,"Amazon_Gebuehr":0.0,"DB_I":125.8,"Monat":"2026-04","Monat_Name":"April"},{"Auftrag_Nr":"Nr. 65","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-04-27","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35083","Ort":"Wetter","Kunde":"Leon Brössel","Menge":1,"Modell":"Personalisiert","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":0.0,"Amazon_Gebuehr":0.0,"DB_I":82.8,"Monat":"2026-04","Monat_Name":"April"},{"Auftrag_Nr":"Nr. 66","Amazon_Bestell_Nr":"304-4300745-8868330","Datum":"2026-05-01","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"69234","Ort":"Dielheim","Kunde":"SV Walldorf 1930 e.V.","Menge":1,"Modell":"Basic","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.98,"Monat":"2026-05","Monat_Name":"May"},{"Auftrag_Nr":"Nr. 67","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-05-02","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35232","Ort":"Dautphetal-Allendorf","Kunde":"Christian Vaupel","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":0.0,"Amazon_Gebuehr":0.0,"DB_I":62.85,"Monat":"2026-05","Monat_Name":"May"},{"Auftrag_Nr":"Nr. 68-70","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-05-08","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35232","Ort":"Dautphetal-Hohenfels","Kunde":"Daniel Bösser (Bäcker)","Menge":3,"Modell":"Personalisiert","VK_Brutto":239.85,"Erstattung":0.0,"HK_Gesamt":51.3,"Versand_Hermes":0.0,"Amazon_Gebuehr":0.0,"DB_I":188.55,"Monat":"2026-05","Monat_Name":"May"},{"Auftrag_Nr":"Nr. 71-72","Amazon_Bestell_Nr":"305-0622617-4433939","Datum":"2026-05-10","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"97944","Ort":"Boxberg","Kunde":"Inge Bauer","Menge":2,"Modell":"Basic","VK_Brutto":179.8,"Erstattung":0.0,"HK_Gesamt":34.2,"Versand_Hermes":10.99,"Amazon_Gebuehr":32.09,"DB_I":102.52,"Monat":"2026-05","Monat_Name":"May"},{"Auftrag_Nr":"Nr. 73","Amazon_Bestell_Nr":"303-2321034-8101130","Datum":"2026-05-13","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"84508","Ort":"Burgkirchen an der Alz","Kunde":"Andreas Schäfer","Menge":1,"Modell":"Personalisiert","VK_Brutto":109.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":19.62,"DB_I":66.19,"Monat":"2026-05","Monat_Name":"May"},{"Auftrag_Nr":"Nr. 74","Amazon_Bestell_Nr":"028-3786062-9828318","Datum":"2026-05-14","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Niedersachsen","PLZ":"49838","Ort":"Wettrup","Kunde":"Hedwig Drees","Menge":1,"Modell":"Basic","VK_Brutto":0.0,"Erstattung":89.9,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":0.0,"DB_I":-24.09,"Monat":"2026-05","Monat_Name":"May"},{"Auftrag_Nr":"Nr. 75","Amazon_Bestell_Nr":"305-0506899-0237969","Datum":"2026-05-20","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Niedersachsen","PLZ":"49733","Ort":"Haren (Ems)","Kunde":"Heiner Wessels","Menge":1,"Modell":"Basic","VK_Brutto":71.92,"Erstattung":17.98,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":12.84,"DB_I":34.99,"Monat":"2026-05","Monat_Name":"May"},{"Auftrag_Nr":"Nr. 76","Amazon_Bestell_Nr":"306-6607926-4272318","Datum":"2026-05-22","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"74523","Ort":"Schwäbisch Hall","Kunde":"Alexander Bauer","Menge":1,"Modell":"Basic","VK_Brutto":89.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":16.05,"DB_I":49.76,"Monat":"2026-05","Monat_Name":"May"},{"Auftrag_Nr":"Nr. 77","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-05-28","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"76532","Ort":"Baden-Baden","Kunde":"Christian Fischer","Menge":1,"Modell":"Personalisiert","VK_Brutto":90.0,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":0.0,"DB_I":65.91,"Monat":"2026-05","Monat_Name":"May"},{"Auftrag_Nr":"Nr. 78","Amazon_Bestell_Nr":"306-3494046-2563527","Datum":"2026-05-31","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"79713","Ort":"Bad Säckingen","Kunde":"Edward Lehmann","Menge":1,"Modell":"Basic","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.98,"Monat":"2026-05","Monat_Name":"May"},{"Auftrag_Nr":"Nr. 79-80","Amazon_Bestell_Nr":"028-7408275-9058749","Datum":"2026-06-07","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"97854","Ort":"Steinfeld","Kunde":"Claudia Gehrling-Kolbe","Menge":2,"Modell":"Basic","VK_Brutto":199.8,"Erstattung":0.0,"HK_Gesamt":34.2,"Versand_Hermes":10.99,"Amazon_Gebuehr":35.66,"DB_I":118.95,"Monat":"2026-06","Monat_Name":"June"},{"Auftrag_Nr":"Nr. 81","Amazon_Bestell_Nr":"306-9396401-0827502","Datum":"2026-06-12","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"96193","Ort":"Wachenroth","Kunde":"Jonas Herzog","Menge":1,"Modell":"Basic","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.98,"Monat":"2026-06","Monat_Name":"June"},{"Auftrag_Nr":"Nr. 82","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-06-17","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35232","Ort":"Dautphetal","Kunde":"Anke Tauscher","Menge":1,"Modell":"Personalisiert","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":0.0,"Amazon_Gebuehr":0.0,"DB_I":82.8,"Monat":"2026-06","Monat_Name":"June"},{"Auftrag_Nr":"Nr. 83","Amazon_Bestell_Nr":"305-3011343-6256324","Datum":"2026-06-24","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"85137","Ort":"Walting","Kunde":"Sebastian Hiemer","Menge":1,"Modell":"Basic","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.98,"Monat":"2026-06","Monat_Name":"June"},{"Auftrag_Nr":"Nr. 84","Amazon_Bestell_Nr":"305-1268228-6385958","Datum":"2026-06-28","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"92237","Ort":"Sulzbach-Rosenberg","Kunde":"Christian Rötzer","Menge":1,"Modell":"Basic","VK_Brutto":79.95,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":14.27,"DB_I":41.59,"Monat":"2026-06","Monat_Name":"June"},{"Auftrag_Nr":"Nr. 85","Amazon_Bestell_Nr":"303-0342826-0384362","Datum":"2026-07-05","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35236","Ort":"Breidenbach","Kunde":"Lea Pfeiffer","Menge":1,"Modell":"Personalisiert","VK_Brutto":110.99,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":19.81,"DB_I":67.09,"Monat":"2026-07","Monat_Name":"July"},{"Auftrag_Nr":"Nr. 86","Amazon_Bestell_Nr":"303-2957385-3960368","Datum":"2026-07-08","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"97497","Ort":"Dingolshausen","Kunde":"Christoph Karbacher","Menge":1,"Modell":"Personalisiert","VK_Brutto":110.99,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":19.81,"DB_I":67.09,"Monat":"2026-07","Monat_Name":"July"},{"Auftrag_Nr":"Nr. 87","Amazon_Bestell_Nr":"302-7943894-8578750","Datum":"2026-07-11","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"97359","Ort":"Schwarzach A. Main","Kunde":"Lukas Bremer","Menge":1,"Modell":"Basic","VK_Brutto":90.99,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":16.24,"DB_I":50.66,"Monat":"2026-07","Monat_Name":"July"},{"Auftrag_Nr":"Nr. 88","Amazon_Bestell_Nr":"304-8938835-8696349","Datum":"2026-07-16","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"82110","Ort":"Germering","Kunde":"Andreas Endt","Menge":1,"Modell":"Basic","VK_Brutto":90.99,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":16.24,"DB_I":50.66,"Monat":"2026-07","Monat_Name":"July"},{"Auftrag_Nr":"Nr. 89","Amazon_Bestell_Nr":"305-5557258-1056344","Datum":"2026-07-20","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Thüringen","PLZ":"99869","Ort":"Tröchtelborn","Kunde":"Lars Gelies","Menge":1,"Modell":"Basic","VK_Brutto":0.0,"Erstattung":90.99,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":0.0,"DB_I":-24.09,"Monat":"2026-07","Monat_Name":"July"},{"Auftrag_Nr":"Nr. 90-93","Amazon_Bestell_Nr":"304-3058164-3721157","Datum":"2026-07-25","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Hessen","PLZ":"61440","Ort":"Oberursel (Taunus)","Kunde":"Sebastian Räuber (obion)","Menge":4,"Modell":"Basic","VK_Brutto":363.96,"Erstattung":0.0,"HK_Gesamt":68.4,"Versand_Hermes":21.98,"Amazon_Gebuehr":64.97,"DB_I":208.61,"Monat":"2026-07","Monat_Name":"July"},{"Auftrag_Nr":"Nr. 94","Amazon_Bestell_Nr":"306-1957727-6830712","Datum":"2026-07-26","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"97705","Ort":"Burkardroth","Kunde":"Sandro Kirchner","Menge":1,"Modell":"Personalisiert","VK_Brutto":90.99,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":16.24,"DB_I":50.66,"Monat":"2026-07","Monat_Name":"July"},{"Auftrag_Nr":"Nr. 95","Amazon_Bestell_Nr":"304-6277183-6510723","Datum":"2026-07-27","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"86150","Ort":"Augsburg","Kunde":"Anke Rodemer ('s Fachl)","Menge":1,"Modell":"Basic","VK_Brutto":90.99,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":16.24,"DB_I":50.66,"Monat":"2026-07","Monat_Name":"July"},{"Auftrag_Nr":"Nr. 96","Amazon_Bestell_Nr":"302-5854711-0245120","Datum":"2026-07-31","Kanal":"Amazon","Land":"Österreich","Bundesland":"Niederösterreich","PLZ":"3353","Ort":"Biberbach","Kunde":"Harald Tatzreiter","Menge":1,"Modell":"Personalisiert","VK_Brutto":107.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":15.49,"Amazon_Gebuehr":19.26,"DB_I":56.05,"Monat":"2026-07","Monat_Name":"July"},{"Auftrag_Nr":"Nr. 97","Amazon_Bestell_Nr":"302-5669179-7925116","Datum":"2026-08-02","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35236","Ort":"Breidenbach","Kunde":"Stephanie Sauerwald","Menge":1,"Modell":"Personalisiert","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.98,"Monat":"2026-08","Monat_Name":"August"},{"Auftrag_Nr":"Nr. 98","Amazon_Bestell_Nr":"028-3409312-3057931","Datum":"2026-08-04","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Berlin","PLZ":"13125","Ort":"Berlin","Kunde":"Rene Leitl","Menge":1,"Modell":"Basic","VK_Brutto":3.99,"Erstattung":95.91,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":0.71,"DB_I":-20.81,"Monat":"2026-08","Monat_Name":"August"},{"Auftrag_Nr":"Nr. 99","Amazon_Bestell_Nr":"028-6138698-4262759","Datum":"2026-08-05","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Rheinland-Pfalz","PLZ":"66919","Ort":"Weselberg","Kunde":"Manuela Hauck","Menge":1,"Modell":"Basic","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.98,"Monat":"2026-08","Monat_Name":"August"},{"Auftrag_Nr":"Nr. 100","Amazon_Bestell_Nr":"302-1035944-7164329","Datum":"2026-08-10","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Nordrhein-Westfalen","PLZ":"48691","Ort":"Vreden","Kunde":"Carsten Sicking","Menge":1,"Modell":"Personalisiert","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.98,"Monat":"2026-08","Monat_Name":"August"},{"Auftrag_Nr":"Nr. 101-102","Amazon_Bestell_Nr":"305-8036712-3748333","Datum":"2026-08-14","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"63869","Ort":"Heigenbrücken","Kunde":"Luca Englert","Menge":2,"Modell":"Basic","VK_Brutto":199.8,"Erstattung":0.0,"HK_Gesamt":34.2,"Versand_Hermes":10.99,"Amazon_Gebuehr":35.66,"DB_I":118.95,"Monat":"2026-08","Monat_Name":"August"},{"Auftrag_Nr":"Nr. 103","Amazon_Bestell_Nr":"028-4674015-7029100","Datum":"2026-08-24","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Nordrhein-Westfalen","PLZ":"41372","Ort":"Niederkrüchten","Kunde":"Wilfried Scholz","Menge":1,"Modell":"Basic","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.98,"Monat":"2026-08","Monat_Name":"August"},{"Auftrag_Nr":"Nr. 104-105","Amazon_Bestell_Nr":"303-4777596-5042738","Datum":"2026-08-25","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"63762","Ort":"Großostheim","Kunde":"Georg Johann Wissler","Menge":2,"Modell":"Personalisiert","VK_Brutto":199.8,"Erstattung":0.0,"HK_Gesamt":34.2,"Versand_Hermes":10.99,"Amazon_Gebuehr":35.66,"DB_I":118.95,"Monat":"2026-08","Monat_Name":"August"},{"Auftrag_Nr":"Nr. 106","Amazon_Bestell_Nr":"302-3837490-0782766","Datum":"2026-08-29","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bremen","PLZ":"28325","Ort":"Bremen","Kunde":"Jasmin Schierholz","Menge":1,"Modell":"Personalisiert","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.98,"Monat":"2026-08","Monat_Name":"August"},{"Auftrag_Nr":"Nr. 107-108","Amazon_Bestell_Nr":"304-0526250-0571520","Datum":"2026-09-02","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"85748","Ort":"Garching bei München","Kunde":"Winkler Fahrzeugteile","Menge":2,"Modell":"Personalisiert","VK_Brutto":199.8,"Erstattung":0.0,"HK_Gesamt":34.2,"Versand_Hermes":10.99,"Amazon_Gebuehr":35.66,"DB_I":118.95,"Monat":"2026-09","Monat_Name":"September"},{"Auftrag_Nr":"Nr. 109","Amazon_Bestell_Nr":"303-1083933-8433930","Datum":"2026-09-02","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"71229","Ort":"Leonberg","Kunde":"Petra Opalla (Reitverein)","Menge":1,"Modell":"Basic","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.98,"Monat":"2026-09","Monat_Name":"September"},{"Auftrag_Nr":"Nr. 110-111","Amazon_Bestell_Nr":"305-0530594-6332322","Datum":"2026-09-07","Kanal":"Amazon","Land":"Österreich","Bundesland":"Salzburg","PLZ":"5532","Ort":"Filzmoos","Kunde":"Anton Höllwart","Menge":2,"Modell":"Basic","VK_Brutto":207.8,"Erstattung":0.0,"HK_Gesamt":34.2,"Versand_Hermes":20.49,"Amazon_Gebuehr":37.1,"DB_I":116.01,"Monat":"2026-09","Monat_Name":"September"},{"Auftrag_Nr":"Nr. 112","Amazon_Bestell_Nr":"306-6351405-9488302","Datum":"2026-09-10","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Niedersachsen","PLZ":"38468","Ort":"Ehra-Lessien","Kunde":"Carsten Kloschinski","Menge":1,"Modell":"Personalisiert","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.98,"Monat":"2026-09","Monat_Name":"September"},{"Auftrag_Nr":"Nr. 113","Amazon_Bestell_Nr":"306-1351926-6226729","Datum":"2026-09-12","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Nordrhein-Westfalen","PLZ":"53721","Ort":"Siegburg","Kunde":"Daniel Recht","Menge":1,"Modell":"Basic","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.98,"Monat":"2026-09","Monat_Name":"September"},{"Auftrag_Nr":"Nr. 114","Amazon_Bestell_Nr":"303-9095848-0774704","Datum":"2026-09-23","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"79761","Ort":"Waldshut-Tiengen","Kunde":"Stefan Wolber","Menge":1,"Modell":"Basic","VK_Brutto":6.74,"Erstattung":93.16,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":1.2,"DB_I":-18.55,"Monat":"2026-09","Monat_Name":"September"},{"Auftrag_Nr":"Nr. 115-116","Amazon_Bestell_Nr":"306-5509464-5111566","Datum":"2026-10-03","Kanal":"Amazon","Land":"Österreich","Bundesland":"Wien","PLZ":"1210","Ort":"Wien","Kunde":"Daniel Stopper","Menge":2,"Modell":"Basic","VK_Brutto":207.8,"Erstattung":0.0,"HK_Gesamt":34.2,"Versand_Hermes":20.49,"Amazon_Gebuehr":37.1,"DB_I":116.01,"Monat":"2026-10","Monat_Name":"October"},{"Auftrag_Nr":"Nr. 117","Amazon_Bestell_Nr":"302-8187862-9374767","Datum":"2026-10-06","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Hessen","PLZ":"63128","Ort":"Dietzenbach","Kunde":"Franziska Lindemer","Menge":1,"Modell":"Personalisiert","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.1,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.98,"Monat":"2026-10","Monat_Name":"October"},{"Auftrag_Nr":"Nr. 118-119","Amazon_Bestell_Nr":"306-2773637-3989136","Datum":"2026-10-13","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"74239","Ort":"Hardthausen am Kocher","Kunde":"Maritta Friedrich","Menge":2,"Modell":"Personalisiert","VK_Brutto":199.8,"Erstattung":0.0,"HK_Gesamt":35.3,"Versand_Hermes":10.99,"Amazon_Gebuehr":35.66,"DB_I":117.85,"Monat":"2026-10","Monat_Name":"October"},{"Auftrag_Nr":"Nr. 120","Amazon_Bestell_Nr":"304-2529411-7428356","Datum":"2026-10-15","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Niedersachsen","PLZ":"37139","Ort":"Adelebsen","Kunde":"Giovanni Strano","Menge":1,"Modell":"Basic","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":17.65,"Versand_Hermes":6.99,"Amazon_Gebuehr":17.83,"DB_I":57.43,"Monat":"2026-10","Monat_Name":"October"},{"Auftrag_Nr":"Nr. 121-122","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-10-25","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Hessen","PLZ":"63633","Ort":"Birstein","Kunde":"Jörg Kaufmann","Menge":2,"Modell":"Personalisiert","VK_Brutto":189.8,"Erstattung":0.0,"HK_Gesamt":35.3,"Versand_Hermes":10.99,"Amazon_Gebuehr":0.0,"DB_I":143.51,"Monat":"2026-10","Monat_Name":"October"},{"Auftrag_Nr":"Nr. 123-124","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-10-25","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35232","Ort":"Dautphetal","Kunde":"Gemeinde Dautphetal (1x Kauf + 1x Tombola-Spende)","Menge":2,"Modell":"Personalisiert","VK_Brutto":99.9,"Erstattung":0.0,"HK_Gesamt":35.3,"Versand_Hermes":0.0,"Amazon_Gebuehr":0.0,"DB_I":64.6,"Monat":"2026-10","Monat_Name":"October"},{"Auftrag_Nr":"Nr. 125","Amazon_Bestell_Nr":"304-9123966-4755527","Datum":"2026-11-15","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Bayern","PLZ":"91074","Ort":"Herzogenaurach","Kunde":"Günther Kaltenhäuser","Menge":1,"Modell":"Personalisiert","VK_Brutto":84.95,"Erstattung":0.0,"HK_Gesamt":17.65,"Versand_Hermes":6.99,"Amazon_Gebuehr":15.16,"DB_I":45.15,"Monat":"2026-11","Monat_Name":"November"},{"Auftrag_Nr":"Nr. 126","Amazon_Bestell_Nr":"302-1663500-2464360","Datum":"2026-11-26","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"74523","Ort":"Schwäbisch Hall","Kunde":"Christina Brenner","Menge":1,"Modell":"Personalisiert","VK_Brutto":84.95,"Erstattung":0.0,"HK_Gesamt":17.65,"Versand_Hermes":6.99,"Amazon_Gebuehr":15.16,"DB_I":45.15,"Monat":"2026-11","Monat_Name":"November"},{"Auftrag_Nr":"Nr. 127","Amazon_Bestell_Nr":"302-3663792-7501166","Datum":"2026-11-28","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"73770","Ort":"Denkendorf","Kunde":"Alexander Baschta (Hotel Schlüssel)","Menge":1,"Modell":"Personalisiert","VK_Brutto":84.95,"Erstattung":0.0,"HK_Gesamt":17.65,"Versand_Hermes":6.99,"Amazon_Gebuehr":15.16,"DB_I":45.15,"Monat":"2026-11","Monat_Name":"November"},{"Auftrag_Nr":"Nr. 128","Amazon_Bestell_Nr":"303-1271174-6359516","Datum":"2026-11-30","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Nordrhein-Westfalen","PLZ":"41460","Ort":"Neuss","Kunde":"Bernhard Haeffs (Bulle2000)","Menge":1,"Modell":"Basic","VK_Brutto":119.9,"Erstattung":0.0,"HK_Gesamt":17.65,"Versand_Hermes":6.99,"Amazon_Gebuehr":21.4,"DB_I":73.86,"Monat":"2026-11","Monat_Name":"November"},{"Auftrag_Nr":"Nr. 129","Amazon_Bestell_Nr":"306-0924821-7378722","Datum":"2026-12-05","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"73457","Ort":"Essingen","Kunde":"Peter Balzer","Menge":1,"Modell":"Basic","VK_Brutto":119.9,"Erstattung":0.0,"HK_Gesamt":17.65,"Versand_Hermes":6.99,"Amazon_Gebuehr":21.4,"DB_I":73.86,"Monat":"2026-12","Monat_Name":"December"},{"Auftrag_Nr":"Nr. 130","Amazon_Bestell_Nr":"304-0406777-3966717","Datum":"2026-12-09","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"76327","Ort":"Pfinztal","Kunde":"Jürgen Preuss","Menge":1,"Modell":"Basic","VK_Brutto":119.9,"Erstattung":0.0,"HK_Gesamt":17.65,"Versand_Hermes":6.99,"Amazon_Gebuehr":21.4,"DB_I":73.86,"Monat":"2026-12","Monat_Name":"December"},{"Auftrag_Nr":"Nr. 131","Amazon_Bestell_Nr":"302-9252434-7901144","Datum":"2026-12-09","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Nordrhein-Westfalen","PLZ":"52379","Ort":"Langerwehe","Kunde":"Britta Motz","Menge":1,"Modell":"Basic","VK_Brutto":119.9,"Erstattung":0.0,"HK_Gesamt":17.65,"Versand_Hermes":6.99,"Amazon_Gebuehr":21.4,"DB_I":73.86,"Monat":"2026-12","Monat_Name":"December"},{"Auftrag_Nr":"RE-202610160","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-12-10","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Baden-Württemberg","PLZ":"73770","Ort":"Denkendorf","Kunde":"Alexander Baschta (Hotel Schlüssel - Sonderposten)","Menge":0,"Modell":"Personalisiert","VK_Brutto":50.0,"Erstattung":0.0,"HK_Gesamt":0.0,"Versand_Hermes":0.0,"Amazon_Gebuehr":0.0,"DB_I":50.0,"Monat":"2026-12","Monat_Name":"December"},{"Auftrag_Nr":"RE-202610162","Amazon_Bestell_Nr":"Direktverkauf","Datum":"2026-12-10","Kanal":"Direkt\/Privat","Land":"Deutschland","Bundesland":"Hessen","PLZ":"35232","Ort":"Dautphetal","Kunde":"Mädchenschaft Damm Buchenau (Lea Schmidt)","Menge":0,"Modell":"Personalisiert","VK_Brutto":40.0,"Erstattung":0.0,"HK_Gesamt":0.0,"Versand_Hermes":0.0,"Amazon_Gebuehr":0.0,"DB_I":40.0,"Monat":"2026-12","Monat_Name":"December"},{"Auftrag_Nr":"Nr. 132","Amazon_Bestell_Nr":"302-5184647-1529142","Datum":"2026-12-10","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Thüringen","PLZ":"37318","Ort":"Uder OT Birkenfelde","Kunde":"Katrin Bonk","Menge":1,"Modell":"Basic","VK_Brutto":119.9,"Erstattung":0.0,"HK_Gesamt":17.65,"Versand_Hermes":6.99,"Amazon_Gebuehr":21.4,"DB_I":73.86,"Monat":"2026-12","Monat_Name":"December"},{"Auftrag_Nr":"Nr. 134","Amazon_Bestell_Nr":"303-5084618-3519521","Datum":"2026-12-11","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Nordrhein-Westfalen","PLZ":"57392","Ort":"Schmallenberg","Kunde":"Georg Fabri","Menge":1,"Modell":"Basic","VK_Brutto":119.9,"Erstattung":0.0,"HK_Gesamt":17.65,"Versand_Hermes":6.99,"Amazon_Gebuehr":21.4,"DB_I":73.86,"Monat":"2026-12","Monat_Name":"December"},{"Auftrag_Nr":"Nr. 135","Amazon_Bestell_Nr":"WhatsApp-Log (23.12.)","Datum":"2026-12-23","Kanal":"Amazon","Land":"Deutschland","Bundesland":"Nordrhein-Westfalen","PLZ":"52156","Ort":"Monschau","Kunde":"Roswitha Schmiddem","Menge":1,"Modell":"Basic","VK_Brutto":119.9,"Erstattung":0.0,"HK_Gesamt":17.65,"Versand_Hermes":6.99,"Amazon_Gebuehr":21.4,"DB_I":73.86,"Monat":"2026-12","Monat_Name":"December"}];
+    let activeArchFilter = 'ALL';
+
+    function setArchFilter(f) {
+      activeArchFilter = f;
+      document.querySelectorAll('.aflt-btn').forEach(b => {
+        b.classList.remove('bg-sky-600', 'text-white');
+        b.classList.add('bg-slate-900', 'text-slate-300');
+      });
+      document.getElementById('aflt-' + f).classList.add('bg-sky-600', 'text-white');
+      document.getElementById('aflt-' + f).classList.remove('bg-slate-900', 'text-slate-300');
+      filterArchive2026();
+    }
+
+    function filterArchive2026() {
+      const q = (document.getElementById('archSearchInput')?.value || '').toLowerCase();
+      const filtered = ORDERS_2026_ARCHIVE.filter(o => {
+        const matchText = (
+          String(o.Kunde || '').toLowerCase().includes(q) ||
+          String(o.Ort || '').toLowerCase().includes(q) ||
+          String(o.PLZ || '').includes(q) ||
+          String(o.Auftrag_Nr || '').toLowerCase().includes(q) ||
+          String(o.Amazon_Bestell_Nr || '').toLowerCase().includes(q) ||
+          String(o.Bundesland || '').toLowerCase().includes(q)
+        );
+        let matchTag = true;
+        if (activeArchFilter === 'Dezember') matchTag = (o.Monat === '2026-12');
+        if (activeArchFilter === 'Amazon') matchTag = String(o.Kanal || '').includes('Amazon');
+        if (activeArchFilter === 'Direkt') matchTag = String(o.Kanal || '').includes('Direkt');
+        if (activeArchFilter === 'Personalisiert') matchTag = (o.Modell === 'Personalisiert');
+        if (activeArchFilter === 'Erstattung') matchTag = (parseFloat(o.Erstattung) > 0);
+        return matchText && matchTag;
+      });
+
+      const sumSets = filtered.reduce((acc, item) => acc + parseInt(item.Menge || 0, 10), 0);
+      const sumRev = filtered.reduce((acc, item) => acc + parseFloat(item.VK_Brutto || 0), 0);
+      const sumDb = filtered.reduce((acc, item) => acc + parseFloat(item.DB_I || 0), 0);
+
+      document.getElementById('archCountBadge').innerText = `Zeige ${filtered.length} Vorgänge (${sumSets} Sets)`;
+      document.getElementById('archSumBadge').innerText = `Netto: ${fmtEur(sumRev)} | DB I: ${sumDb >= 0 ? '+' : ''}${fmtEur(sumDb)}`;
+
+      const container = document.getElementById('archListContainer');
+      const reversed = [...filtered].reverse();
+      let html = '';
+      reversed.forEach(o => {
+        const isDirect = String(o.Kanal || '').includes('Direkt');
+        const isCustom = o.Modell === 'Personalisiert';
+        const hasRefund = parseFloat(o.Erstattung) > 0;
+        const qtyLabel = o.Menge > 0 ? `${o.Menge} Set${o.Menge > 1 ? 's' : ''}` : 'Sonderposten';
+        html += `
+          <div class="card-base rounded-xl p-3 space-y-1.5 ${hasRefund ? 'border-l-4 border-l-rose-500' : ''}">
+            <div class="flex justify-between items-start gap-2">
+              <div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-bold text-white text-xs">${o.Auftrag_Nr}</span>
+                  <span class="text-[10px] text-slate-400">&bull; ${o.Datum}</span>
+                  ${!isDirect ? `<span class="text-[10px] text-sky-400 font-mono">#${o.Amazon_Bestell_Nr}</span>` : ''}
+                </div>
+                <div class="font-semibold text-slate-200 text-sm">${o.Kunde}</div>
+              </div>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isDirect ? 'bg-emerald-950 text-emerald-300 border border-emerald-800/50' : 'bg-amber-950 text-amber-300 border border-amber-800/50'}">
+                ${o.Kanal}
+              </span>
+            </div>
+            <div class="text-[11px] text-slate-400 flex items-center justify-between">
+              <span>${o.PLZ} ${o.Ort} (${o.Bundesland})</span>
+              <span class="font-bold text-white">${qtyLabel} &bull; <span class="${isCustom ? 'text-purple-400' : 'text-slate-300'}">${o.Modell}</span></span>
+            </div>
+            <div class="flex justify-between items-center pt-1.5 border-t border-slate-800 text-[11px]">
+              <div>
+                <span class="text-slate-300">Netto: ${fmtEur(parseFloat(o.VK_Brutto))}</span>
+                ${hasRefund ? `<span class="text-rose-400 font-bold ml-1.5">(Erstattung: -${fmtEur(parseFloat(o.Erstattung))})</span>` : ''}
+              </div>
+              <span class="font-black ${o.DB_I >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${o.DB_I >= 0 ? '+' : ''}${fmtEur(parseFloat(o.DB_I))} DB I</span>
+            </div>
+          </div>
+        `;
+      });
+      container.innerHTML = html;
+    }
+
+    function exportArchive2026CSV() {
+      const headers = ["Auftrag_Nr","Amazon_Bestell_Nr","Datum","Kanal","Land","Bundesland","PLZ","Ort","Kunde","Menge","Modell","VK_Brutto","Erstattung","HK_Gesamt","Versand_Hermes","Amazon_Gebuehr","DB_I","Monat"];
+      const rows = [headers.join(";")];
+      ORDERS_2026_ARCHIVE.forEach(o => {
+        rows.push(headers.map(h => String(o[h] ?? "").replace(".", ",")).join(";"));
+      });
+      const blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "DeltaT_Archiv_2026.csv";
+      a.click();
+    }
+
+    let activeOrderFilter = 'ALL';
+    let simChart = null;
+    let latestMonthlyRows = [];
+
+    function fmtEur(val) {
+      return val.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+    }
+
+    function loadOrders() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_ORDERS);
+        orders2027 = raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        orders2027 = [];
+      }
+    }
+
+    function saveOrders() {
+      localStorage.setItem(STORAGE_KEY_ORDERS, JSON.stringify(orders2027));
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-page').forEach(el => el.classList.add('hidden'));
+      document.getElementById('tab-' + tabId).classList.remove('hidden');
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.remove('text-sky-400');
+        btn.classList.add('text-slate-400');
+      });
+      document.getElementById('nav-' + tabId).classList.add('text-sky-400');
+      document.getElementById('nav-' + tabId).classList.remove('text-slate-400');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function onChannelChange() {
+      const ch = document.getElementById('ord-channel').value;
+      const qtyEl = document.getElementById('ord-qty');
+      const totalEl = document.getElementById('ord-total');
+      const shipEl = document.getElementById('ord-ship-type');
+
+      const amzPrice = parseFloat(document.getElementById('num-amz-price').value) || 119.90;
+      const privPrice = parseFloat(document.getElementById('num-priv-price').value) || 90.00;
+      const b2bPrice = parseFloat(document.getElementById('num-b2b-price').value) || 94.90;
+
+      if (ch === 'Amazon') {
+        qtyEl.value = 1;
+        totalEl.value = amzPrice.toFixed(2);
+        shipEl.value = 'amz_de';
+      } else if (ch === 'Privat') {
+        qtyEl.value = 1;
+        totalEl.value = privPrice.toFixed(2);
+        shipEl.value = 'pickup';
+      } else if (ch === 'B2B_5p1') {
+        qtyEl.value = 6;
+        totalEl.value = (b2bPrice * 5).toFixed(2);
+        shipEl.value = 'hermes_2er';
+      } else if (ch === 'B2B_Einzel') {
+        qtyEl.value = 1;
+        totalEl.value = b2bPrice.toFixed(2);
+        shipEl.value = 'hermes_1er';
+      }
+      updateOrderPreview();
+    }
+
+    function calcOrderCosts(ch, qty, total, shipType, status, hkUnit) {
+      let shipCost = 0;
+      if (shipType === 'amz_de') shipCost = qty * 6.73;
+      else if (shipType === 'hermes_1er') shipCost = qty * 6.99;
+      else if (shipType === 'hermes_2er') shipCost = qty * 5.50;
+      else if (shipType === 'hermes_at') shipCost = qty === 1 ? 15.49 : (Math.ceil(qty / 2) * 20.49);
+
+      const hkCost = qty * hkUnit;
+      const feeCost = (ch === 'Amazon' && status !== 'Retoure') ? (total * 0.1785) : 0;
+      const effectiveRev = status === 'Retoure' ? 0 : total;
+      const db1 = effectiveRev - hkCost - shipCost - feeCost;
+      return { hkCost, shipCost, feeCost, effectiveRev, db1 };
+    }
+
+    function updateOrderPreview() {
+      const ch = document.getElementById('ord-channel').value;
+      const qty = parseInt(document.getElementById('ord-qty').value, 10) || 1;
+      const total = parseFloat(document.getElementById('ord-total').value) || 0;
+      const shipType = document.getElementById('ord-ship-type').value;
+      const status = document.getElementById('ord-status').value;
+      const hkUnit = parseFloat(document.getElementById('inp-hk').value) || 17.65;
+
+      const c = calcOrderCosts(ch, qty, total, shipType, status, hkUnit);
+      const el = document.getElementById('ord-db-preview');
+      el.innerText = (c.db1 >= 0 ? '+' : '') + fmtEur(c.db1);
+      el.className = 'font-black text-sm ' + (c.db1 >= 0 ? 'text-emerald-400' : 'text-rose-400');
+    }
+
+    function addOrder(e) {
+      e.preventDefault();
+      const dateVal = document.getElementById('ord-date').value;
+      const ch = document.getElementById('ord-channel').value;
+      const status = document.getElementById('ord-status').value;
+      const customer = document.getElementById('ord-customer').value.trim();
+      const city = document.getElementById('ord-city').value.trim();
+      const qty = parseInt(document.getElementById('ord-qty').value, 10) || 1;
+      const total = parseFloat(document.getElementById('ord-total').value) || 0;
+      const shipType = document.getElementById('ord-ship-type').value;
+      const note = document.getElementById('ord-note').value.trim();
+
+      orders2027.push({
+        id: 'ORD-' + Date.now(),
+        date: dateVal,
+        channel: ch,
+        status: status,
+        customer: customer,
+        city: city,
+        qty: qty,
+        total: total,
+        shipType: shipType,
+        note: note
+      });
+
+      saveOrders();
+      document.getElementById('ord-customer').value = '';
+      document.getElementById('ord-city').value = '';
+      document.getElementById('ord-note').value = '';
+      onChannelChange();
+      renderOrders();
+      filterArchive2026();
+      recalc();
+    }
+
+    function toggleOrderStatus(id) {
+      const ord = orders2027.find(o => o.id === id);
+      if (!ord) return;
+      if (ord.status === 'Offen') ord.status = 'Bezahlt';
+      else if (ord.status === 'Bezahlt') ord.status = 'Retoure';
+      else ord.status = 'Offen';
+      saveOrders();
+      renderOrders();
+      recalc();
+    }
+
+    function deleteOrder(id) {
+      if (!confirm('Diese Bestellung wirklich löschen?')) return;
+      orders2027 = orders2027.filter(o => o.id !== id);
+      saveOrders();
+      renderOrders();
+      recalc();
+    }
+
+    function setOrderFilter(f) {
+      activeOrderFilter = f;
+      document.querySelectorAll('.oflt-btn').forEach(b => {
+        b.classList.remove('bg-sky-600', 'text-white');
+        b.classList.add('bg-slate-900', 'text-slate-300');
+      });
+      document.getElementById('oflt-' + f).classList.add('bg-sky-600', 'text-white');
+      document.getElementById('oflt-' + f).classList.remove('bg-slate-900', 'text-slate-300');
+      renderOrders();
+    }
+
+    function renderOrders() {
+      const hkUnit = parseFloat(document.getElementById('inp-hk').value) || 17.65;
+      const container = document.getElementById('ordersListContainer');
+      const filtered = orders2027.filter(o => {
+        if (activeOrderFilter === 'ALL') return true;
+        if (activeOrderFilter === 'Amazon') return o.channel === 'Amazon';
+        if (activeOrderFilter === 'Privat') return o.channel === 'Privat';
+        if (activeOrderFilter === 'B2B') return o.channel.startsWith('B2B');
+        if (activeOrderFilter === 'Offen') return o.status === 'Offen';
+        return true;
+      }).sort((a, b) => b.date.localeCompare(a.date));
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="card-base rounded-xl p-6 text-center text-xs text-slate-400">
+            Noch keine Bestellungen in dieser Ansicht eingetragen. Nutze das Formular oben, um deinen aktuellen Stand 2027 zu pflegen!
+          </div>`;
+        return;
+      }
+
+      let html = '';
+      filtered.forEach(o => {
+        const c = calcOrderCosts(o.channel, o.qty, o.total, o.shipType, o.status, hkUnit);
+        const chLabel = o.channel === 'B2B_5p1' ? 'B2B 5+1' : (o.channel === 'B2B_Einzel' ? 'B2B Einzel' : o.channel);
+        const chBadge = o.channel === 'Amazon' ? 'bg-amber-950 text-amber-300 border-amber-800/60' : (o.channel === 'Privat' ? 'bg-sky-950 text-sky-300 border-sky-800/60' : 'bg-emerald-950 text-emerald-300 border-emerald-800/60');
+        const statusBadge = o.status === 'Bezahlt' ? 'bg-emerald-900/60 text-emerald-300' : (o.status === 'Offen' ? 'bg-amber-900/60 text-amber-300' : 'bg-rose-900/60 text-rose-300');
+
+        html += `
+          <div class="card-base rounded-xl p-3 space-y-1.5 ${o.status === 'Retoure' ? 'border-l-4 border-l-rose-500' : (o.status === 'Offen' ? 'border-l-4 border-l-amber-500' : '')}">
+            <div class="flex justify-between items-start gap-2">
+              <div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[11px] font-bold text-slate-400">${o.date}</span>
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold border ${chBadge}">${chLabel}</span>
+                  <button onclick="toggleOrderStatus('${o.id}')" title="Status umschalten" class="px-1.5 py-0.5 rounded text-[10px] font-bold ${statusBadge}">${o.status}</button>
+                </div>
+                <div class="font-bold text-white text-sm mt-0.5">${o.customer} ${o.city ? `<span class="text-slate-400 font-normal text-xs">&bull; ${o.city}</span>` : ''}</div>
+                ${o.note ? `<div class="text-[11px] text-slate-400 italic">${o.note}</div>` : ''}
+              </div>
+              <button onclick="deleteOrder('${o.id}')" class="text-slate-500 hover:text-rose-400 p-1" title="Löschen">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div class="flex justify-between items-center pt-1.5 border-t border-slate-800/80 text-[11px]">
+              <span class="text-slate-300"><strong>${o.qty} Set${o.qty > 1 ? 's' : ''}</strong> &bull; Umsatz: ${fmtEur(c.effectiveRev)}</span>
+              <span class="font-black ${c.db1 >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${c.db1 >= 0 ? '+' : ''}${fmtEur(c.db1)} DB I</span>
+            </div>
+          </div>
+        `;
+      });
+      container.innerHTML = html;
+      lucide.createIcons();
+    }
+
+    function syncRangeToNumber(ch) {
+      document.getElementById('num-' + ch + '-price').value = parseFloat(document.getElementById('inp-' + ch + '-price').value).toFixed(2);
+      recalc();
+    }
+
+    function syncNumberToRange(ch) {
+      const n = document.getElementById('num-' + ch + '-price');
+      const r = document.getElementById('inp-' + ch + '-price');
+      if (r && n.value !== '') r.value = parseFloat(n.value);
+      recalc();
+    }
+
+    function applyPreset(preset) {
+      if (preset === 'ist2026') {
+        document.getElementById('inp-amz-sets').value = 97;
+        document.getElementById('inp-priv-sets').value = 37;
+        document.getElementById('inp-b2b-bundles').value = 0;
+        document.getElementById('inp-b2b-singles').value = 0;
+      } else if (preset === 'konservativ') {
+        document.getElementById('inp-amz-sets').value = 105;
+        document.getElementById('inp-priv-sets').value = 31;
+        document.getElementById('inp-b2b-bundles').value = 4;
+        document.getElementById('inp-b2b-singles').value = 0;
+      } else if (preset === 'basis') {
+        document.getElementById('inp-amz-sets').value = 115;
+        document.getElementById('inp-priv-sets').value = 35;
+        document.getElementById('inp-b2b-bundles').value = 5;
+        document.getElementById('inp-b2b-singles').value = 0;
+      } else if (preset === 'skalierung') {
+        document.getElementById('inp-amz-sets').value = 130;
+        document.getElementById('inp-priv-sets').value = 42;
+        document.getElementById('inp-b2b-bundles').value = 8;
+        document.getElementById('inp-b2b-singles').value = 0;
+      }
+      document.getElementById('num-amz-price').value = "119.90";
+      document.getElementById('inp-amz-price').value = 119.90;
+      document.getElementById('num-priv-price').value = "90.00";
+      document.getElementById('inp-priv-price').value = 90.00;
+      document.getElementById('num-b2b-price').value = "94.90";
+      recalc();
+    }
+
+    function resetDefaults() {
+      document.getElementById('inp-hk').value = "17.65";
+      document.getElementById('inp-refund').value = "6.5";
+      document.getElementById('inp-priv-ship-share').value = "25";
+      applyPreset('basis');
+    }
+
+    function allocateInts(weights, total) {
+      if (total <= 0) return new Array(12).fill(0);
+      const raw = weights.map(w => w * total);
+      const floored = raw.map(v => Math.floor(v));
+      let rem = total - floored.reduce((a, b) => a + b, 0);
+      const indices = raw.map((v, i) => [v - floored[i], i]).sort((a, b) => b[0] - a[0]);
+      for (let k = 0; k < rem; k++) floored[indices[k][1]] += 1;
+      return floored;
+    }
+
+    function recalc() {
+      const amzSets = parseInt(document.getElementById('inp-amz-sets').value, 10) || 0;
+      const amzPrice = parseFloat(document.getElementById('num-amz-price').value) || 0;
+      const privSets = parseInt(document.getElementById('inp-priv-sets').value, 10) || 0;
+      const privPrice = parseFloat(document.getElementById('num-priv-price').value) || 0;
+      const b2bBundles = parseInt(document.getElementById('inp-b2b-bundles').value, 10) || 0;
+      const b2bSingles = parseInt(document.getElementById('inp-b2b-singles').value, 10) || 0;
+      const b2bPrice = parseFloat(document.getElementById('num-b2b-price').value) || 0;
+
+      const hkUnit = parseFloat(document.getElementById('inp-hk').value) || 17.65;
+      const refundRate = (parseFloat(document.getElementById('inp-refund').value) || 0) / 100.0;
+      const privShipShare = (parseFloat(document.getElementById('inp-priv-ship-share').value) || 0) / 100.0;
+
+      // Update Live Ist metrics from orders2027
+      let istSets = 0, istAmz = 0, istPriv = 0, istB2b = 0, istRev = 0, istDb = 0;
+      const istMonthlySets = new Array(12).fill(0);
+      orders2027.forEach(o => {
+        const c = calcOrderCosts(o.channel, o.qty, o.total, o.shipType, o.status, hkUnit);
+        if (o.status !== 'Retoure') {
+          istSets += o.qty;
+          if (o.channel === 'Amazon') istAmz += o.qty;
+          else if (o.channel === 'Privat') istPriv += o.qty;
+          else istB2b += o.qty;
+          const mIdx = parseInt((o.date || '').split('-')[1], 10) - 1;
+          if (mIdx >= 0 && mIdx < 12) istMonthlySets[mIdx] += o.qty;
+        }
+        istRev += c.effectiveRev;
+        istDb += c.db1;
+      });
+
+      // Plan numbers
+      document.getElementById('val-amz-sets').innerText = amzSets;
+      document.getElementById('val-priv-sets').innerText = privSets;
+      document.getElementById('val-b2b-bundles').innerText = b2bBundles;
+      document.getElementById('val-b2b-bundle-sets').innerText = b2bBundles * 6;
+      document.getElementById('val-b2b-singles').innerText = b2bSingles;
+
+      const amzGross = amzSets * amzPrice;
+      const amzNet = amzGross * (1 - refundRate);
+      const amzFee = amzNet * 0.1785;
+      const amzShipTot = amzSets * 6.73;
+      const amzHkTot = amzSets * hkUnit;
+      const amzDb = amzNet - amzFee - amzShipTot - amzHkTot;
+      const amzUnitRealDb = amzSets > 0 ? (amzDb / amzSets) : ((amzPrice * (1 - refundRate) * 0.8215) - 6.73 - hkUnit);
+
+      document.getElementById('amz-unit-db-badge').innerText = amzUnitRealDb.toFixed(2).replace('.', ',') + ' €/Set real';
+      document.getElementById('out-amz-net').innerText = fmtEur(amzNet);
+      document.getElementById('out-amz-cost').innerText = '-' + fmtEur(amzFee + amzShipTot + amzHkTot);
+      document.getElementById('out-amz-db').innerText = (amzDb >= 0 ? '+' : '') + fmtEur(amzDb);
+
+      const privShipUnit = 6.99 * privShipShare;
+      const privNet = privSets * privPrice;
+      const privShipTot = privSets * privShipUnit;
+      const privHkTot = privSets * hkUnit;
+      const privDb = privNet - privShipTot - privHkTot;
+      const privUnitDb = privPrice - privShipUnit - hkUnit;
+
+      document.getElementById('priv-unit-db-badge').innerText = privUnitDb.toFixed(2).replace('.', ',') + ' €/Set';
+      document.getElementById('out-priv-net').innerText = fmtEur(privNet);
+      document.getElementById('out-priv-cost').innerText = '-' + fmtEur(privShipTot + privHkTot);
+      document.getElementById('out-priv-db').innerText = (privDb >= 0 ? '+' : '') + fmtEur(privDb);
+
+      const b2bPaidSets = b2bBundles * 5 + b2bSingles;
+      const b2bFreeSets = b2bBundles;
+      const b2bTotSets = b2bPaidSets + b2bFreeSets;
+      const b2bNet = b2bPaidSets * b2bPrice;
+      const b2bShipTot = b2bTotSets * 5.50;
+      const b2bHkTot = b2bTotSets * hkUnit;
+      const b2bDb = b2bNet - b2bShipTot - b2bHkTot;
+      const b2bUnitDb = b2bTotSets > 0 ? (b2bDb / b2bTotSets) : (b2bPrice - 5.50 - hkUnit);
+
+      document.getElementById('b2b-unit-db-badge').innerText = b2bUnitDb.toFixed(2).replace('.', ',') + ' €/Set';
+      document.getElementById('out-b2b-paid').innerText = b2bPaidSets;
+      document.getElementById('out-b2b-free').innerText = b2bFreeSets;
+      document.getElementById('out-b2b-net').innerText = fmtEur(b2bNet);
+      document.getElementById('out-b2b-cost').innerText = '-' + fmtEur(b2bShipTot + b2bHkTot);
+      document.getElementById('out-b2b-db').innerText = (b2bDb >= 0 ? '+' : '') + fmtEur(b2bDb);
+
+      const totSets = amzSets + privSets + b2bTotSets;
+      const totGross = amzGross + privNet + b2bNet;
+      const totNet = amzNet + privNet + b2bNet;
+      const totDb = amzDb + privDb + b2bDb;
+      const totMarge = totNet > 0 ? (totDb / totNet * 100) : 0;
+      const totHours = totSets * (25.0 / 60.0);
+      const totHourly = totHours > 0 ? (totDb / totHours) : 0;
+
+      // Update Live Banner (Ist vs Ziel)
+      const pctGoal = totSets > 0 ? (istSets / totSets * 100) : 0;
+      document.getElementById('live-sets-done').innerText = istSets;
+      document.getElementById('live-sets-goal').innerText = totSets;
+      document.getElementById('live-sets-split').innerText = `Amz: ${istAmz} • Priv: ${istPriv} • B2B: ${istB2b}`;
+      document.getElementById('live-rev-done').innerText = fmtEur(istRev);
+      document.getElementById('live-rev-goal').innerText = 'Ziel: ' + fmtEur(totNet);
+      document.getElementById('live-db-done').innerText = fmtEur(istDb);
+      document.getElementById('live-orders-count').innerText = `${orders2027.length} Bestellung${orders2027.length === 1 ? '' : 'en'} eingetragen`;
+      document.getElementById('live-sets-left').innerText = Math.max(0, totSets - istSets) + ' Sets';
+      document.getElementById('live-rev-left').innerText = 'Fehlen: ' + fmtEur(Math.max(0, totNet - istRev));
+      document.getElementById('live-pct-badge').innerText = pctGoal.toFixed(1).replace('.', ',') + ' % vom Jahresziel';
+      document.getElementById('live-progress-bar').style.width = Math.min(100, pctGoal).toFixed(1) + '%';
+
+      // Update Simulator KPIs
+      document.getElementById('kpi-net-rev').innerText = fmtEur(totNet);
+      document.getElementById('kpi-gross-sub').innerText = 'Brutto: ' + fmtEur(totGross);
+      document.getElementById('kpi-db1').innerText = fmtEur(totDb);
+      const diff2026 = totDb - 6643.57;
+      document.getElementById('kpi-yoy-diff').innerText = (diff2026 >= 0 ? '+' : '') + fmtEur(diff2026) + ' vs. 2026';
+      document.getElementById('kpi-total-sets').innerText = totSets + ' Sets';
+      document.getElementById('kpi-margin').innerText = 'Marge: ' + totMarge.toFixed(1).replace('.', ',') + ' %';
+      document.getElementById('kpi-hourly').innerText = totHourly.toFixed(2).replace('.', ',') + ' €/h';
+      document.getElementById('kpi-hours').innerText = totHours.toFixed(1).replace('.', ',') + ' Std. Montage (25m/Set)';
+
+      // Kleinunternehmer § 19 UStG
+      const kuPct = Math.min(100, (totNet / 25000.0) * 100);
+      const kuBuffer = 25000.0 - totNet;
+      document.getElementById('ku-progress-bar').style.width = kuPct.toFixed(1) + '%';
+      document.getElementById('ku-status-badge').innerText = kuBuffer >= 0
+        ? `${(totNet / 25000 * 100).toFixed(1).replace('.', ',')} % ausgelastet (${Math.round(kuBuffer).toLocaleString('de-DE')} € Puffer)`
+        : `Über 25.000 € (+${Math.round(Math.abs(kuBuffer)).toLocaleString('de-DE')} €)`;
+
+      // Production & History Tab updates
+      document.getElementById('prod-sets').innerText = totSets + ' Sets';
+      document.getElementById('prod-modules').innerText = '= ' + (totSets * 2) + ' Einzelmodule';
+      document.getElementById('prod-hk').innerText = fmtEur(totSets * hkUnit);
+      document.getElementById('prod-m10').innerText = (totSets * 4) + ' Stück';
+      document.getElementById('prod-hours').innerText = totHours.toFixed(1).replace('.', ',') + ' Std.';
+      document.getElementById('prod-hours-month').innerText = 'Ø ' + (totHours / 12).toFixed(1).replace('.', ',') + ' Std. / Monat';
+
+      document.getElementById('cmp-ist-sets-27').innerText = istSets + ' Sets';
+      document.getElementById('cmp-ist-amz-27').innerText = istAmz + ' Sets';
+      document.getElementById('cmp-ist-dir-27').innerText = (istPriv + istB2b) + ' Sets';
+      document.getElementById('cmp-ist-rev-27').innerText = fmtEur(istRev);
+      document.getElementById('cmp-ist-db-27').innerText = fmtEur(istDb);
+
+      document.getElementById('cmp-sets-27').innerText = totSets + ' Sets';
+      document.getElementById('cmp-amz-27').innerText = amzSets + ' Sets';
+      document.getElementById('cmp-dir-27').innerText = (privSets + b2bTotSets) + ' Sets';
+      document.getElementById('cmp-rev-27').innerText = fmtEur(totNet);
+      document.getElementById('cmp-db-27').innerText = fmtEur(totDb);
+
+      // Monthly Plan vs Ist table & Chart
+      const mAmz = allocateInts(SEASONAL_WEIGHTS, amzSets);
+      const mPriv = allocateInts(SEASONAL_WEIGHTS, privSets);
+      const mB2bTot = allocateInts(SEASONAL_WEIGHTS, b2bTotSets);
+
+      const mPlanSets = [];
+      latestMonthlyRows = [];
+      let tableHtml = '';
+
+      for (let i = 0; i < 12; i++) {
+        const pSets = mAmz[i] + mPriv[i] + mB2bTot[i];
+        const iSets = istMonthlySets[i];
+        const diff = iSets - pSets;
+        const mRev = (mAmz[i] * amzPrice * (1 - refundRate)) + (mPriv[i] * privPrice) + (b2bTotSets > 0 ? mB2bTot[i] * (b2bNet / b2bTotSets) : 0);
+        const mDb = (mAmz[i] * amzUnitRealDb) + (mPriv[i] * privUnitDb) + (mB2bTot[i] * b2bUnitDb);
+
+        mPlanSets.push(pSets);
+        latestMonthlyRows.push({ Monat: MONTHS_FULL[i], Ist: iSets, Plan: pSets, Rev: mRev, DB1: mDb });
+
+        tableHtml += `
+          <tr class="hover:bg-slate-900/50">
+            <td class="py-2 font-semibold text-white">${MONTHS_FULL[i]}</td>
+            <td class="py-2 text-right font-bold text-emerald-400">${iSets}</td>
+            <td class="py-2 text-right text-slate-300">${pSets}</td>
+            <td class="py-2 text-right ${diff >= 0 ? 'text-emerald-400 font-bold' : 'text-slate-400'}">${diff >= 0 ? '+' + diff : diff}</td>
+            <td class="py-2 text-right text-slate-200">${fmtEur(mRev)}</td>
+            <td class="py-2 text-right font-bold text-emerald-400">+${fmtEur(mDb)}</td>
+          </tr>
+        `;
+      }
+
+      tableHtml += `
+        <tr class="border-t-2 border-slate-700 font-black bg-slate-900/80">
+          <td class="py-2.5 text-white">GESAMT 2027</td>
+          <td class="py-2.5 text-right text-emerald-400">${istSets}</td>
+          <td class="py-2.5 text-right text-white">${totSets}</td>
+          <td class="py-2.5 text-right text-amber-400">${istSets - totSets}</td>
+          <td class="py-2.5 text-right text-white">${fmtEur(totNet)}</td>
+          <td class="py-2.5 text-right text-emerald-400">+${fmtEur(totDb)}</td>
+        </tr>
+      `;
+      document.getElementById('monthlyPlanBody').innerHTML = tableHtml;
+
+      if (simChart) {
+        simChart.data.datasets[0].data = istMonthlySets;
+        simChart.data.datasets[1].data = mPlanSets;
+        simChart.update();
+      }
+    }
+
+    function exportOrdersCSV() {
+      const hkUnit = parseFloat(document.getElementById('inp-hk').value) || 17.65;
+      const headers = ["Datum", "Kanal", "Status", "Kunde", "PLZ_Ort", "Menge_Sets", "Umsatz_EUR", "DB_I_EUR", "Notiz"];
+      const rows = [headers.join(";")];
+      orders2027.forEach(o => {
+        const c = calcOrderCosts(o.channel, o.qty, o.total, o.shipType, o.status, hkUnit);
+        rows.push([
+          o.date,
+          o.channel,
+          o.status,
+          '"' + (o.customer || '').replace(/"/g, '""') + '"',
+          '"' + (o.city || '').replace(/"/g, '""') + '"',
+          o.qty,
+          c.effectiveRev.toFixed(2).replace('.', ','),
+          c.db1.toFixed(2).replace('.', ','),
+          '"' + (o.note || '').replace(/"/g, '""') + '"'
+        ].join(";"));
+      });
+      const blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "DeltaT_Bestellungen_2027.csv";
+      a.click();
+    }
+
+    function exportPlanCSV() {
+      const headers = ["Monat", "Ist_Sets", "Plan_Sets", "Plan_Netto_EUR", "Plan_DB1_EUR"];
+      const rows = [headers.join(";")];
+      latestMonthlyRows.forEach(r => {
+        rows.push([r.Monat, r.Ist, r.Plan, r.Rev.toFixed(2).replace('.', ','), r.DB1.toFixed(2).replace('.', ',')].join(";"));
+      });
+      const blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "DeltaT_2027_Plan_vs_Ist.csv";
+      a.click();
+    }
+
+    function exportBackupJSON() {
+      const blob = new Blob([JSON.stringify(orders2027, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "DeltaT_2027_Backup.json";
+      a.click();
+    }
+
+    function importBackupJSON(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        try {
+          const parsed = JSON.parse(evt.target.result);
+          if (Array.isArray(parsed)) {
+            orders2027 = parsed;
+            saveOrders();
+            renderOrders();
+            recalc();
+            alert('Backup erfolgreich geladen (' + orders2027.length + ' Bestellungen).');
+          }
+        } catch (err) {
+          alert('Fehler beim Laden der Backup-Datei.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function initChart() {
+      const ctx = document.getElementById('simChart2027').getContext('2d');
+      simChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: MONTHS_SHORT,
+          datasets: [
+            {
+              label: 'Ist-Bestellungen (Sets)',
+              data: [],
+              backgroundColor: 'rgba(16, 185, 129, 0.92)',
+              borderRadius: 4
+            },
+            {
+              label: 'Plan-Ziel (Sets)',
+              data: [],
+              backgroundColor: 'rgba(56, 189, 248, 0.45)',
+              borderRadius: 4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+            y: { grid: { color: '#1e293b' }, ticks: { color: '#94a3b8', font: { size: 10 } } }
+          }
+        }
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const today = new Date();
+      document.getElementById('ord-date').value = today.toISOString().split('T')[0];
+      loadOrders();
+      lucide.createIcons();
+      initChart();
+      updateOrderPreview();
+      renderOrders();
+      recalc();
+    });
+  </script>
+</body>
+</html>
